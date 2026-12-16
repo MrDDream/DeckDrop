@@ -110,4 +110,6 @@ Code comments are in French.
 
 GPL-3.0 or later. Server connections use [rclone](https://rclone.org) (MIT). Built with the help of an AI (Claude).
 
+Steam Deck photo: Liam Dawe, [GamingOnLinux](https://www.gamingonlinux.com/2022/02/steam-deck-initial-review/), [cut out by VulcanSphere](https://commons.wikimedia.org/wiki/File:Steam_Deck_%28front%29.png), straightened and retouched here, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The header picture of this page, made from it, is under the same license.
+
 DeckDrop is an independent project, not affiliated with Valve or Decky Loader. The games shown in the pictures are made up.

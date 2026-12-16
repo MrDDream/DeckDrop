@@ -108,4 +108,6 @@ Pour publier une version, crée sur GitHub une version nommée `vX.Y.Z` et joins
 
 GPL-3.0 ou ultérieure. Les connexions aux serveurs utilisent [rclone](https://rclone.org) (MIT). Développé avec l'aide d'une IA (Claude).
 
+Photo du Steam Deck : Liam Dawe, [GamingOnLinux](https://www.gamingonlinux.com/2022/02/steam-deck-initial-review/), [détourée par VulcanSphere](https://commons.wikimedia.org/wiki/File:Steam_Deck_%28front%29.png), redressée et retouchée ici, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.fr). L'image d'en-tête, faite à partir d'elle, est sous la même licence.
+
 DeckDrop est un projet indépendant, sans lien avec Valve ni Decky Loader. Les jeux visibles sur les images sont inventés.

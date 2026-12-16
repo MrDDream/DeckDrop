@@ -49,11 +49,12 @@ code { padding: 2px 7px; border-radius: 7px; background: var(--raised); font: 0.
 .phone .screen { border-radius: 26px; }
 .stage .phone { position: absolute; right: 2%; bottom: 3%; width: 17%; padding: 0.6%; border-radius: clamp(12px, 2.4vw, 30px); }
 .stage .phone .screen { border-radius: clamp(9px, 1.9vw, 24px); }
-.handheld { position: relative; aspect-ratio: 2.5; border: 1px solid #3f4349; border-radius: 15% / 34%; background: linear-gradient(#26292d, #17191b 60%, #101113); box-shadow: 0 30px 70px #000c, inset 0 1px 0 #ffffff14; }
-.handheld .screen { position: absolute; inset: 9% 22.5%; border-radius: 1.6%; box-shadow: 0 0 0 clamp(2px, 0.5vw, 5px) #08090a; }
-.handheld .screen img { width: 100%; height: 100%; object-fit: cover; object-position: right; }
-.handheld svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.stage .handheld { position: absolute; left: 0; bottom: 0; width: 45%; }
+/* Photo d'un vrai Steam Deck ; la capture remplit la zone allumée de son écran. */
+.handheld { position: relative; filter: drop-shadow(0 26px 40px #000d); }
+.handheld > img { width: 100%; }
+.handheld .screen { position: absolute; left: 23.63%; top: 7.58%; width: 51.79%; height: 79.26%; border-radius: 0; }
+.handheld .screen img { width: 100%; height: 100%; }
+.stage .handheld { position: absolute; left: 0; bottom: 0; width: 52%; }
 
 section { padding: clamp(72px, 10vw, 128px) 0 0; }
 .head { max-width: 42rem; margin-bottom: 40px; }
@@ -116,7 +117,7 @@ footer .wrap { display: grid; gap: 8px; }
   .laptop { width: 92%; }
   .laptop .base { width: 106%; margin-left: -3%; }
   .stage { padding-bottom: 24%; }
-  .stage .handheld { width: 66%; }
+  .stage .handheld { width: 70%; }
   .stage .phone { width: 23%; bottom: 1%; }
   .run .mark span { white-space: normal; width: 84px; text-align: center; line-height: 1.25; }
   th, td { padding: 13px 16px; }
