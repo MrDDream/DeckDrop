@@ -129,6 +129,8 @@ const texts = {
   "edit.badChar": ["Le caractère «\u00a0{char}\u00a0» n'existe pas dans l'encodage de ce fichier", "The character “{char}” does not exist in this file's encoding"],
 
   "favorites.empty": ["Aucun favori", "No favorites yet"],
+  "favorites.nickname": ["Donner un pseudo", "Set a nickname"],
+  "favorites.nicknameHint": ["Seul l'affichage du favori change. Laisse vide pour revenir à «\u00a0{name}\u00a0».", "Only the favorite's label changes. Leave empty to go back to “{name}”."],
   "favorites.hint": ["Clic droit ou «\u00a0⋮\u00a0» sur un dossier, un fichier ou un jeu, puis «\u00a0Ajouter aux favoris\u00a0».", "Right-click or “⋮” on a folder, file or game, then “Add to favorites”."],
 
   "menu.open": ["Ouvrir", "Open"],

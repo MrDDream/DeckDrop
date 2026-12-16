@@ -35,7 +35,6 @@ code { padding: 2px 7px; border-radius: 7px; background: var(--raised); font: 0.
 .hero { padding: clamp(28px, 6vw, 72px) 0 0; text-align: center; }
 .hero .lead { max-width: 40rem; margin: 22px auto 30px; color: var(--soft); font-size: clamp(1.05rem, 2vw, 1.22rem); }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-.state { display: inline-block; margin-top: 22px; color: var(--soft); font-size: 14px; }
 
 /* Les trois appareils */
 .stage { position: relative; width: min(1180px, 100%); margin: clamp(30px, 5vw, 56px) auto 0; padding: 0 2% 6%; }
@@ -49,10 +48,10 @@ code { padding: 2px 7px; border-radius: 7px; background: var(--raised); font: 0.
 .phone .screen { border-radius: 26px; }
 .stage .phone { position: absolute; right: 2%; bottom: 3%; width: 17%; padding: 0.6%; border-radius: clamp(12px, 2.4vw, 30px); }
 .stage .phone .screen { border-radius: clamp(9px, 1.9vw, 24px); }
-/* Photo d'un vrai Steam Deck ; la capture remplit la zone allumée de son écran. */
+/* Dessin du Steam Deck vu de face ; la capture remplit la zone allumée de son écran. */
 .handheld { position: relative; filter: drop-shadow(0 26px 40px #000d); }
 .handheld > img { width: 100%; }
-.handheld .screen { position: absolute; left: 23.63%; top: 7.58%; width: 51.79%; height: 79.26%; border-radius: 0; }
+.handheld .screen { position: absolute; left: 24.15%; top: 7.75%; width: 51.7%; height: 79.28%; border-radius: 0; }
 .handheld .screen img { width: 100%; height: 100%; }
 .stage .handheld { position: absolute; left: 0; bottom: 0; width: 52%; }
 
@@ -60,14 +59,18 @@ section { padding: clamp(72px, 10vw, 128px) 0 0; }
 .head { max-width: 42rem; margin-bottom: 40px; }
 .head p { margin-top: 16px; color: var(--soft); }
 
-.open { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: clamp(32px, 7vw, 90px); align-items: center; }
+.open { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: clamp(32px, 7vw, 90px); align-items: center; }
 .steps { display: grid; gap: 28px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
 .steps li { display: grid; grid-template-columns: 44px 1fr; gap: 18px; counter-increment: step; }
 .steps li::before { content: counter(step); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--raised); font-weight: 700; }
 .steps p { margin-top: 5px; color: var(--soft); }
-/* Seulement le panneau : 540 des 1920 pixels de la capture, à droite. */
-.panel { aspect-ratio: 540 / 880; overflow: hidden; border-radius: 24px; border: 1px solid var(--line); }
-.panel img { width: 355.56%; max-width: none; margin-left: -255.56%; }
+/* Seulement le panneau : 450 des 1920 pixels de la capture, à droite. */
+.panel { aspect-ratio: 450 / 785; overflow: hidden; border-radius: 24px; border: 1px solid var(--line); }
+.panel img { width: 426.67%; max-width: none; margin-left: -326.67%; }
+
+/* Le même, vu du dessus */
+.drawing img { width: min(860px, 100%); margin-inline: auto; opacity: 0.85; }
+.drawing + .open { padding-top: clamp(28px, 4vw, 56px); }
 
 /* Une copie interrompue trois fois */
 .run { margin: 0 0 44px; padding: clamp(24px, 4vw, 44px); border-radius: 28px; background: var(--panel); }

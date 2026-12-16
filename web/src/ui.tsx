@@ -241,8 +241,8 @@ export function Confirm({ title, text, action, run, close, other }: { title: str
 
 export const input = "w-full rounded-xl border border-line bg-ink px-3.5 py-2.5 text-base placeholder:text-soft/60 sm:text-sm";
 
-/** Demande un nom. Le dossier garde la fenêtre ouverte en cas d'erreur. */
-export function NameDialog({ title, action, initial = "", file, save, close }: { title: string; action: string; initial?: string; file?: boolean; save: (name: string) => Promise<unknown>; close: () => void }) {
+/** Demande un nom. Une erreur garde la fenêtre ouverte. « hint » autorise un nom vide et l'explique. */
+export function NameDialog({ title, action, initial = "", file, hint, save, close }: { title: string; action: string; initial?: string; file?: boolean; hint?: string; save: (name: string) => Promise<unknown>; close: () => void }) {
   const [name, setName] = useState(initial);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -258,7 +258,7 @@ export function NameDialog({ title, action, initial = "", file, save, close }: {
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          if (!name || name === initial) return close();
+          if ((!name && !hint) || name === initial) return close();
           setBusy(true);
           try {
             await save(name);
@@ -270,10 +270,11 @@ export function NameDialog({ title, action, initial = "", file, save, close }: {
         }}
       >
         <input ref={field} aria-label={t("dialog.name")} value={name} onChange={(e) => setName(e.target.value)} className={input} autoComplete="off" spellCheck={false} />
+        {hint && <p className="mt-3 text-sm text-soft">{hint}</p>}
         {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
         <div className="mt-6 flex justify-end gap-2">
           <Button onClick={close}>{t("dialog.cancel")}</Button>
-          <Button type="submit" tone="accent" disabled={!name || busy}>{action}</Button>
+          <Button type="submit" tone="accent" disabled={(!name && !hint) || busy}>{action}</Button>
         </div>
       </form>
     </Dialog>

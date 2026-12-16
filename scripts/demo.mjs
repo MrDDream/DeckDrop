@@ -120,6 +120,19 @@ games.forEach(([id, name, size, hue], i) => {
   if (hue !== undefined) gameFiles[`${steam}/../appcache/librarycache/${id}/library_600x900.png`.replace("/steamapps/..", "")] = cover(hue);
 });
 
+// Jeux non Steam : leur taille n'est annoncée nulle part, DeckDrop la mesure.
+const outside = [[say("Rivages", "Shorelines"), 5.2], [say("Le Phare", "The Lighthouse"), 0.8]];
+const text = (key, value) => `\x01${key}\0${value}\0`;
+gameFiles[`${steam}/../userdata/77/config/shortcuts.vdf`.replace("/steamapps/..", "")] = Buffer.concat([
+  Buffer.from("\0shortcuts\0"),
+  ...outside.flatMap(([name], i) => [Buffer.from(`\0${i}\0\x02appid\0`), Buffer.from([i + 1, 2, 3, 200]), Buffer.from(`${text("AppName", name)}${text("Exe", `"${home}/Games/${name}/${name}.exe"`)}\x08`)]),
+  Buffer.from("\x08\x08"),
+]);
+for (const [name, size] of outside) {
+  gameFiles[`${home}/Games/${name}/${name}.exe`] = 40 * MB;
+  gameFiles[`${home}/Games/${name}/data.pak`] = size * 1024 * MB;
+}
+
 // Les gros fichiers sont creux : ils n'occupent pas de mémoire.
 const fakeFiles = {
   [`${downloads}/${say("sauvegarde-complète", "full-backup")}.img`]: 700 * MB,

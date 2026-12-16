@@ -1,22 +1,22 @@
-import { Columns2, EllipsisVertical, FileText, Folder, FolderOpen, Star, StarOff, TriangleAlert } from "lucide-react";
+import { Columns2, EllipsisVertical, FileText, Folder, FolderOpen, PencilLine, Star, StarOff, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { baseName, download, openFile, setFavorite, sourceName } from "./actions";
 import { api, errorCode, type Favorite, type Listing } from "./api";
-import { useFavorites, useRemotes } from "./client";
+import { starFavorite, useFavorites, useRemotes } from "./client";
 import { errorText, pair, t } from "./i18n";
 import { parentPath } from "./local";
 import { PaneFrame } from "./PaneFrame";
 import { navigate, openBeside, type Pane } from "./panes";
 import { mediaKind } from "./media";
 import { looksText } from "./text";
-import { below, IconButton, Message, openMenu } from "./ui";
+import { below, IconButton, Message, NameDialog, openDialog, openMenu } from "./ui";
 
 export function FavoritesPane({ pane }: { pane: Pane }) {
   const favorites = useFavorites();
   useRemotes();
   const [filter, setFilter] = useState<string>();
   const label = (f: Favorite) => f.name || baseName(f.path);
-  const items = (favorites.data ?? []).filter((f) => !filter || label(f).toLowerCase().includes(filter.toLowerCase()));
+  const items = (favorites.data ?? []).filter((f) => !filter || `${label(f)} ${f.path}`.toLowerCase().includes(filter.toLowerCase()));
 
   const folderOf = (f: Favorite) => ({ kind: "files" as const, src: f.src, path: f.dir ? f.path : parentPath(f.path) });
   const open = async (f: Favorite) => {
@@ -27,12 +27,24 @@ export function FavoritesPane({ pane }: { pane: Pane }) {
     if (list && entry && (looksText(entry) || mediaKind(entry.name))) openFile(f.src, entry, list.entries);
     else navigate(pane.id, folderOf(f));
   };
+  const nickname = (f: Favorite) =>
+    openDialog((close) => (
+      <NameDialog
+        title={t("favorites.nickname")}
+        action={t("edit.save")}
+        initial={f.name}
+        hint={t("favorites.nicknameHint", { name: baseName(f.path) })}
+        close={close}
+        save={(name) => starFavorite({ ...f, name: name.trim() || undefined }, true)}
+      />
+    ));
   const showMenu = (at: { x: number; y: number }, f: Favorite) =>
     openMenu(at, [
       { label: t("menu.open"), icon: f.dir ? FolderOpen : FileText, run: () => void open(f) },
       { label: t("menu.beside"), icon: Columns2, run: () => openBeside(folderOf(f), pane.id) },
-      !f.dir && { label: t("menu.download"), run: () => download({ src: f.src, entries: [{ name: label(f), path: f.path, dir: false, size: 0, modified: "" }] }) },
+      !f.dir && { label: t("menu.download"), run: () => download({ src: f.src, entries: [{ name: baseName(f.path), path: f.path, dir: false, size: 0, modified: "" }] }) },
       null,
+      { label: t("favorites.nickname"), icon: PencilLine, run: () => nickname(f) },
       { label: t("menu.unstar"), icon: StarOff, run: () => setFavorite(f, false) },
     ], label(f));
 

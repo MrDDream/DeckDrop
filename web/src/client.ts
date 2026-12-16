@@ -70,8 +70,10 @@ export async function dropRemote(id: string) {
 export async function starFavorite(f: Favorite, on: boolean) {
   let list: Favorite[];
   if (inBrowser()) {
-    list = favorites().filter((x) => x.src !== f.src || x.path !== f.path);
-    if (on) list = [...list, f];
+    const same = (x: Favorite) => x.src === f.src && x.path === f.path;
+    const all = favorites();
+    if (!on) list = all.filter((x) => !same(x));
+    else list = all.some(same) ? all.map((x) => (same(x) ? f : x)) : [...all, f];
     writeStorage("favoris", list);
   } else list = await post<Favorite[]>("favorites", { ...f, on });
   client.setQueryData(["favorites"], list);

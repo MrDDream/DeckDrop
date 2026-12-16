@@ -51,15 +51,20 @@ func (s *Store) List() []Favorite {
 	return slices.Clone(s.list)
 }
 
-// Set ajoute ou retire un favori. Répéter la même demande est sans effet.
+// Set ajoute ou retire un favori. Un favori déjà là garde sa place, seul son nom change.
 func (s *Store) Set(f Favorite, on bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := slices.DeleteFunc(slices.Clone(s.list), func(x Favorite) bool { return x.Source == f.Source && x.Path == f.Path })
-	if on {
-		if len(next) >= limit {
-			return ErrFull
-		}
+	next := slices.Clone(s.list)
+	at := slices.IndexFunc(next, func(x Favorite) bool { return x.Source == f.Source && x.Path == f.Path })
+	switch {
+	case at >= 0 && on:
+		next[at] = f
+	case at >= 0:
+		next = slices.Delete(next, at, at+1)
+	case on && len(next) >= limit:
+		return ErrFull
+	case on:
 		next = append(next, f)
 	}
 	return s.write(next)

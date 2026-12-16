@@ -2,7 +2,7 @@
 import { createRoot } from "react-dom/client";
 // @ts-ignore résolu par vite.demo.config.ts
 import plugin from "plugin";
-import { Overlays } from "./decky-ui";
+import { DialogButton, Overlays } from "./decky-ui";
 import { toaster } from "@decky/api";
 import "./demo.css";
 
@@ -20,7 +20,11 @@ createRoot(document.getElementById("root")!).render(
       <p>Les boutons pilotent un vrai serveur DeckDrop, rempli de faux fichiers.</p>
     </div>
     <aside className="qam">
-      <header>{titleView}</header>
+      <header className="title">
+        {/* Même ligne que Decky : son bouton de retour, puis notre titre. */}
+        <DialogButton aria-label="Retour" style={{ height: 28, width: 40, minWidth: 0, padding: "4px 12px" }}>←</DialogButton>
+        {titleView}
+      </header>
       {content}
     </aside>
     <Overlays />

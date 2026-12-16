@@ -463,11 +463,15 @@ type Place struct {
 
 // Places liste les emplacements utiles qui existent réellement.
 func (f *Files) Places() []Place {
+	steam := f.SteamRoot()
+	if apps, err := f.ResolveDir(filepath.Join(steam, "steamapps")); steam != "" && err == nil {
+		steam = apps // là où sont les jeux, plutôt que les fichiers de Steam lui-même
+	}
 	candidates := []Place{
 		{ID: "home", Path: f.Home},
 		{ID: "downloads", Path: filepath.Join(f.Home, "Downloads")},
 		{ID: "desktop", Path: filepath.Join(f.Home, "Desktop")},
-		{ID: "steam", Path: f.SteamRoot()},
+		{ID: "steam", Path: steam},
 		{ID: "emulation", Path: filepath.Join(f.Home, "Emulation")},
 	}
 	for _, m := range f.Volumes() {

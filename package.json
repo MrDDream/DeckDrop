@@ -1,6 +1,6 @@
 {
   "name": "deckdrop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Gestionnaire de fichiers web pour Steam Deck",
   "type": "module",
   "private": true,

@@ -163,12 +163,13 @@ test("jeux : jaquette et ouverture du dossier", async ({ page, deck }, info) => 
   const cover = games.getByRole("button", { name: 'Jeu "Test"', exact: true });
   await expect(cover).toContainText("512 Mo");
   await expect.poll(() => cover.locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
-  await expect(games.getByRole("button", { name: "Raccourci", exact: true })).toBeVisible();
+  await expect(games.getByRole("button", { name: "Raccourci", exact: true })).toContainText("2 Mo · Non Steam");
   await expect(games.getByText("Proton Experimental")).toBeHidden();
   await page.screenshot({ path: info.outputPath("jeux.png") });
   await open(cover);
   await expect(row(deckPane(page).first(), "jeu.exe").or(row(deckPane(page).last(), "jeu.exe")).first()).toBeVisible();
   await page.goBack();
+  expect(((await (await page.request.get(`${deck.url}/api/places`, { headers: { "X-DeckDrop": "1" } })).json()) as { id: string; path: string }[]).find((p) => p.id === "steam")?.path).toMatch(/Steam\/steamapps$/);
   await games.getByRole("button", { name: "Actions : Raccourci" }).click();
   await item(page, "Dossier du jeu").click();
   await expect(page.getByText("Perso", { exact: true })).toBeVisible();
@@ -455,7 +456,20 @@ test("favoris : ajout, ouverture, retrait", async ({ page, deck }, info) => {
   await page.getByRole("button", { name: "Fermer", exact: true }).click();
   await pane.getByRole("button", { name: "Retirer des favoris : notes.txt" }).click();
   await expect(pane.getByRole("listitem")).toHaveCount(1);
+  // Pseudo : pour distinguer des dossiers de même nom, sans toucher au vrai dossier.
+  const nickname = async (from: string, to: string) => {
+    await pane.getByRole("button", { name: `Actions : ${from}` }).click();
+    await item(page, "Donner un pseudo").click();
+    await page.getByRole("textbox", { name: "Nom" }).fill(to);
+    await page.getByRole("button", { name: "Enregistrer" }).click();
+  };
+  await nickname("Downloads", "Mes sauvegardes");
+  await expect(pane.getByRole("listitem")).toContainText(["Mes sauvegardes"]);
   await page.reload();
+  await expect(pane.getByRole("listitem")).toContainText(["Mes sauvegardes"]);
+  await expect(pane.getByRole("listitem")).toContainText("/Downloads");
+  await page.screenshot({ path: info.outputPath("pseudo.png") });
+  await nickname("Mes sauvegardes", "");
   await pane.getByRole("button", { name: /^Downloads/ }).click();
   await expect(row(deckPane(page), "notes.txt")).toBeVisible();
 });

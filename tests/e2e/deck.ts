@@ -25,6 +25,8 @@ export class Deck {
     mkdirSync(join(steam, "steamapps/compatdata/4242"), { recursive: true });
     mkdirSync(join(steam, "appcache/librarycache/4242/abcdef"), { recursive: true });
     mkdirSync(join(this.home, "Jeux/Perso"), { recursive: true });
+    writeFileSync(join(this.home, "Jeux/Perso/lancer.sh"), "#!/bin/sh\n");
+    writeFileSync(join(this.home, "Jeux/Perso/niveaux.pak"), Buffer.alloc(2 * 1024 * 1024));
     mkdirSync(join(steam, "userdata/77/config"), { recursive: true });
     writeFileSync(
       join(steam, "steamapps/appmanifest_4242.acf"),

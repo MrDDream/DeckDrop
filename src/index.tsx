@@ -67,7 +67,7 @@ function useServer() {
 function Title() {
   const text = useTexts();
   return (
-    <Focusable className={staticClasses.Title} style={{ display: "flex", flex: 1, width: "100%", alignItems: "center", justifyContent: "space-between", padding: 0, boxShadow: "none" }}>
+    <Focusable className={staticClasses.Title} style={{ display: "flex", flex: 1, minWidth: 0, alignItems: "center", justifyContent: "space-between", padding: 0, boxShadow: "none" }}>
       <div>DeckDrop</div>
       <style>{gear}</style>
       <DialogButton className="deckdrop-gear" aria-label={text.settings} onClick={() => showModal(<SettingsModal />)}>
@@ -209,7 +209,8 @@ function Content() {
             <div className="grow">
               <div className="name">DeckDrop</div>
               <div className="state">
-                <i /> {answer(status.error) || (running ? text.running : text.stopped)}
+                <i />
+                <span>{answer(status.error) || (running ? text.running : text.stopped)}</span>
               </div>
             </div>
             <Toggle value={status.enabled} disabled={busy} onChange={(enabled) => void run("set_enabled", { enabled })} />
@@ -280,14 +281,16 @@ const rounded = `
   .DialogContent:has(.deckdrop-qr) { width: auto; min-width: 540px; max-width: 92vw; }
   .deckdrop-qr { white-space: nowrap; }
 }
-.DialogContent:has(.deckdrop-window) .DialogButton { border-radius: 99px; }
-.DialogContent:has(.deckdrop-window) input, .DialogContent:has(.deckdrop-window) .DialogInput { border-radius: 99px; }
+.DialogContent:has(.deckdrop-window) .DialogButton { border-radius: 99px !important; }
+.DialogContent:has(.deckdrop-window) input, .DialogContent:has(.deckdrop-window) .DialogInput { border-radius: 99px !important; }
 `;
 const Rounded = () => <style className="deckdrop-window">{rounded}</style>;
 
+// Steam fixe la taille et la forme de ses boutons par des règles plus précises que les
+// nôtres : sans « !important », ils s'étirent et sortent du panneau.
 const gear = `
-.deckdrop-gear { display: flex; align-items: center; justify-content: center; flex: none; width: 34px; min-width: 0; height: 34px; margin: 0; padding: 0; border-radius: 50%; font-size: 17px; line-height: 1; }
-.deckdrop-gear:not(.gpfocus):not(:hover) { background: transparent; color: #a3a7ae; }
+.deckdrop-gear { display: flex !important; align-items: center; justify-content: center; flex: none !important; width: 34px !important; min-width: 0 !important; height: 34px !important; margin: 0 0 0 auto !important; padding: 0 !important; border-radius: 50% !important; font-size: 17px !important; line-height: 1 !important; }
+.deckdrop-gear:not(.gpfocus):not(:hover) { background: transparent !important; color: #a3a7ae !important; }
 `;
 
 // « gpfocus » est la classe que Steam ajoute à l'élément visé par la manette.
@@ -302,16 +305,18 @@ const style = `
 .deckdrop .label { font-size: 14px; font-weight: 600; color: #fff; }
 .deckdrop .state, .deckdrop .soft, .deckdrop .warn { font-size: 12px; line-height: 1.35; color: #c3ccd8; overflow-wrap: anywhere; }
 .deckdrop .warn { color: #fbbf24; }
-.deckdrop .state i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; background: #8b929a; }
+.deckdrop .state { display: flex; gap: 7px; }
+.deckdrop .state i { flex: none; width: 8px; height: 8px; margin-top: 4px; border-radius: 50%; background: #8b929a; }
 .deckdrop .on .state i { background: #4ade80; box-shadow: 0 0 8px #4ade80; }
-.deckdrop .address { padding: 10px 12px; border-radius: 14px; background: rgba(0,0,0,.28); color: #fff; font-size: 16px; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+.deckdrop .address { padding: 10px 8px; border-radius: 14px; background: rgba(0,0,0,.28); color: #fff; font-size: 15px; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
 .deckdrop .also { margin-top: 3px; font-size: 12px; font-weight: 400; color: #a9b0ba; }
 .deckdrop .badge { display: flex; flex: none; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.1); color: #e3e6ea; }
 .deckdrop .code { color: #fff; font-size: 25px; font-weight: 700; letter-spacing: .14em; text-align: center; }
 .deckdrop .center { text-align: center; }
 .deckdrop .pills { display: flex; gap: 8px; }
-.deckdrop .pills > * { flex: 1; }
-.deckdrop .pill { display: flex; align-items: center; justify-content: center; gap: 8px; width: auto; min-width: 0; height: auto; min-height: 38px; margin: 0; padding: 8px 12px; border-radius: 99px; font-size: 13px; line-height: 1.2; }
+.deckdrop .pills > * { flex: 1 1 0 !important; min-width: 0; }
+.deckdrop .pill { display: flex !important; align-items: center; justify-content: center; gap: 8px; width: 100% !important; min-width: 0 !important; height: auto !important; min-height: 38px; margin: 0 !important; padding: 8px 10px !important; border-radius: 99px !important; font-size: 13px !important; line-height: 1.2 !important; letter-spacing: 0 !important; text-align: center; }
+.deckdrop .pill svg { flex: none; }
 .deckdrop .pill.chosen:not(.gpfocus):not(:hover) { background: #e3e6ea; color: #141517; font-weight: 700; }
 .deckdrop .pill.main:not(.gpfocus):not(:hover) { background: #fff; color: #141517; font-weight: 700; }
 .deckdrop .foot { font-size: 11px; line-height: 1.5; text-align: center; color: #8b929a; }

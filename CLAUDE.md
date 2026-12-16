@@ -38,4 +38,5 @@ Déjà là : panneaux côte à côte, transferts avec pause et reprise, corbeill
 - Mise à jour : `internal/update` compare avec la dernière version GitHub, Decky l'installe. Le ZIP joint doit s'appeler `DeckDrop-vX.Y.Z.zip`
 - Refuser un dossier protégé avant de commencer un travail, pas élément par élément
 - Tout texte visible existe en français et en anglais (`web/src/i18n.ts`, `src/texts.ts`). Le serveur Go répond en français : ajouter la traduction de ses messages dans ces deux fichiers
+- Panneau du plugin : le style de Steam l'emporte sur celui des boutons, d'où les `!important` de `src/index.tsx` ; `web/demo/demo.css` imite ces règles
 - Pas de store Decky officiel : il refuse le code majoritairement écrit par IA

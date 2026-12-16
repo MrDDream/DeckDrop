@@ -121,6 +121,7 @@ func run(settings, home string) error {
 		Open: api.OpenAny, Trash: bin.Put, Awake: a.inhibit.Hold, Dir: ongoing, Forget: api.ForgetJob,
 		Finished: func(j jobs.Job) {
 			info.Invalidate()
+			library.Invalidate()
 			if j.Src != httpapi.SpoolSource { // suite d'un envoi, déjà noté par la page
 				if err := past.Add(entry(j)); err != nil {
 					log.Printf("historique : %v", err)

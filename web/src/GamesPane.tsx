@@ -12,7 +12,7 @@ let touch = false;
 addEventListener("pointerdown", (e) => void (touch = e.pointerType === "touch"), true);
 
 export function GamesPane({ pane }: { pane: Pane }) {
-  const games = useQuery({ queryKey: ["games"], queryFn: () => api<Game[]>("games") });
+  const games = useQuery({ queryKey: ["games"], queryFn: () => api<Game[]>("games"), refetchInterval: (q) => q.state.data?.some((g) => g.measuring) && 1500 });
   const [filter, setFilter] = useState<string>();
   const [picked, setPicked] = useState<string>();
   const wanted = filter?.toLowerCase();
@@ -66,7 +66,7 @@ export function GamesPane({ pane }: { pane: Pane }) {
                 >
                   <Cover game={g} picked={picked === g.id} />
                   <span className="mt-2 block truncate text-sm font-medium">{g.name}</span>
-                  <span className="block text-xs tabular-nums text-soft">{g.steam ? formatSize(g.size) : t("games.nonSteam")}</span>
+                  <span className="block truncate text-xs tabular-nums text-soft">{g.steam ? formatSize(g.size) : [g.measuring ? "…" : g.size > 0 && formatSize(g.size), t("games.nonSteam")].filter(Boolean).join(" · ")}</span>
                 </button>
                 <button
                   aria-label={pair(t("pane.more"), g.name)}

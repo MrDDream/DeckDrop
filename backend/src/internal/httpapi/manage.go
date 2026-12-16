@@ -237,6 +237,7 @@ func (a *API) trashEach(w http.ResponseWriter, r *http.Request, do func(id strin
 		}
 	}
 	a.System.Invalidate()
+	a.Games.Invalidate()
 	if first != nil {
 		failWith(w, first)
 		return
@@ -564,6 +565,7 @@ func (a *API) uploadFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.System.Invalidate()
+	a.Games.Invalidate()
 	if a.Uploaded != nil {
 		a.Uploaded(final, size)
 	}
@@ -620,6 +622,7 @@ func (a *API) uploadBatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.System.Invalidate()
+	a.Games.Invalidate()
 	reply(w, a.finished.keep("lot-"+id, map[string]any{"files": out}))
 }
 

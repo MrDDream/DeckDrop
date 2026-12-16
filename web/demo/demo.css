@@ -4,8 +4,8 @@ body { margin: 0; background: #05070b; color: #dcdedf; font: 15px/1.45 "Motiva S
 .home { flex: 1; padding: 8vh 6vw; }
 .home p { max-width: 34rem; color: #b8bcbf; }
 .home .badge { display: inline-block; padding: 2px 10px; border-radius: 99px; background: #1a9fff; color: #fff; font-size: 13px; }
-.qam { width: 360px; height: 100dvh; position: sticky; top: 0; overflow-y: auto; background: #141517; box-shadow: -8px 0 40px #000a; }
-.qam header { display: flex; align-items: center; gap: 10px; padding: 18px 16px 6px; }
+.qam { width: 300px; height: 100dvh; position: sticky; top: 0; overflow-y: auto; background: #141517; box-shadow: -8px 0 40px #000a; }
+.qam header { display: flex; padding: 18px 16px 6px 0; }
 .title { font-size: 20px; font-weight: 700; color: #fff; }
 section { padding: 8px 16px 14px; }
 small { display: block; margin-top: 4px; color: #8b929a; font-size: 12px; overflow-wrap: anywhere; }
@@ -38,3 +38,6 @@ input:focus-visible { outline: 2px solid #fff; }
 .pills .text input { margin: 0; border-radius: 99px; padding: 8px 14px; text-align: center; }
 .pills .text small { display: none; }
 .modal .pill { background: #34363b; }
+
+/* Steam impose la forme de ses boutons par des règles plus précises que celles d'un plugin. */
+.deck .DialogButton.Focusable.Steam, .modal .DialogButton.Focusable.Steam { display: block; width: 100%; min-width: 144px; height: auto; margin: 0; padding: 10px 16px; border-radius: 2px; font-size: 16px; line-height: 20px; letter-spacing: 0.5px; }

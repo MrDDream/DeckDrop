@@ -28,8 +28,11 @@ type Game struct {
 	Cover   bool      `json:"cover"`
 	Wide    bool      `json:"wide"` // jaquette horizontale, faute de mieux
 	Folders []Folder  `json:"folders"`
+	// La taille d'un jeu non Steam arrive après un premier calcul.
+	Measuring bool `json:"measuring,omitempty"`
 
 	cover string
+	dir   string // dossier à mesurer
 }
 
 type Library struct {
@@ -37,9 +40,14 @@ type Library struct {
 
 	mu     sync.Mutex
 	covers map[string]string
+
+	sizes     map[string]measured
+	measuring bool
 }
 
-func New(f *files.Files) *Library { return &Library{files: f, covers: map[string]string{}} }
+func New(f *files.Files) *Library {
+	return &Library{files: f, covers: map[string]string{}, sizes: map[string]measured{}}
+}
 
 func utoa(v uint32) string { return strconv.FormatUint(uint64(v), 10) }
 
@@ -121,6 +129,7 @@ func (l *Library) List() []Game {
 		}
 	}
 	out = append(out, l.shortcuts(root, users, seen)...)
+	l.fillSizes(out)
 	slices.SortFunc(out, func(a, b Game) int {
 		if c := b.Played.Compare(a.Played); c != 0 {
 			return c
@@ -163,14 +172,20 @@ func (l *Library) shortcuts(root string, users []string, seen map[string]bool) [
 			if t, _ := strconv.ParseInt(v["lastplaytime"], 10, 64); t > 0 {
 				g.Played = time.Unix(t, 0)
 			}
-			exe := strings.Trim(v["exe"], `"`)
-			start := strings.TrimRight(strings.Trim(v["startdir"], `"`), "/")
+			exe, arguments := command(v["exe"])
+			start, _ := command(v["startdir"])
+			start = strings.TrimRight(start, "/")
 			// Un lanceur comme /usr/bin/flatpak n'apprend rien sur le jeu.
 			if !strings.HasPrefix(exe, "/usr/") && filepath.IsAbs(exe) {
-				l.folder(&g, "install", filepath.Dir(exe))
+				l.folder(&g, "install", l.gameRoot(filepath.Dir(exe)))
 			} else if start != "" && start != l.files.Home && !strings.HasPrefix(start, "/usr/") {
 				l.folder(&g, "install", start)
 			}
+			install := ""
+			if len(g.Folders) > 0 {
+				install = g.Folders[0].Path
+			}
+			g.dir, g.Size = l.weigh(exe, arguments+" "+v["launchoptions"], install)
 			l.prefix(&g, filepath.Join(root, "steamapps"), id)
 			l.setCover(&g, root, []string{u}, id)
 			out = append(out, g)
