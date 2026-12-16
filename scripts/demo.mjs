@@ -1,0 +1,249 @@
+// Démo sans Steam Deck, lancée dans un conteneur par « make demo ».
+// Faux dossier personnel + vrai serveur + pont vers le panneau simulé.
+import { execFileSync, spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { BlockList, isIP } from "node:net";
+import { basename, dirname, extname, join, normalize } from "node:path";
+import { createInterface } from "node:readline";
+import { crc32, deflateSync } from "node:zlib";
+
+const [WEB_PORT, PANEL_PORT] = [8790, 8791];
+const home = "/home/deck";
+const steam = `${home}/.local/share/Steam/steamapps`;
+const MB = 1 << 20;
+// make demo LANGUE=en donne des noms anglais aux faux fichiers.
+const say = (fr, en) => (process.env.LANGUE === "en" ? en : fr);
+const sd = `/run/media/deck/${say("CarteSD", "SDCard")}`;
+const [downloads, emulators, shared] = [`${home}/Downloads`, say("Émulateurs", "Emulators"), say("/partage/Maison", "/partage/Home")];
+
+// Image PNG simple : dégradé, soleil et collines, pour des jaquettes inventées.
+function cover(hue, width = 300, height = 450) {
+  const rgb = (h, s, l) => [0, 8, 4].map((n) => {
+    const k = (n + h / 30) % 12;
+    return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  });
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const hill = (n) => height * (0.55 + n * 0.13) + Math.sin(x / (38 + n * 21) + hue + n * 2) * (34 - n * 6);
+      let color = rgb((hue + y / 9) % 360, 0.65, 0.3 + (0.4 * y) / height);
+      if (Math.hypot(x - width * 0.66, y - height * 0.3) < 46) color = rgb((hue + 50) % 360, 0.95, 0.82);
+      for (let n = 0; n < 3; n++) if (y > hill(n)) color = rgb((hue + 190) % 360, 0.5, 0.3 - n * 0.09);
+      raw.set(color, y * (width * 3 + 1) + 1 + x * 3);
+    }
+  }
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const [length, crc] = [Buffer.alloc(4), Buffer.alloc(4)];
+    length.writeUInt32BE(data.length);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2], 8);
+  return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", header), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+// Petite mélodie, en WAV.
+function melody() {
+  const rate = 16_000;
+  const notes = [262, 330, 392, 523, 392, 330, 262, 196, 262, 330, 392, 523, 659, 523, 392, 262];
+  const each = rate * 0.3;
+  const out = Buffer.alloc(44 + notes.length * each * 2);
+  out.write("RIFF", 0);
+  out.writeUInt32LE(out.length - 8, 4);
+  out.write("WAVEfmt ", 8);
+  out.writeUInt32LE(16, 16);
+  out.writeUInt16LE(1, 20);
+  out.writeUInt16LE(1, 22);
+  out.writeUInt32LE(rate, 24);
+  out.writeUInt32LE(rate * 2, 28);
+  out.writeUInt16LE(2, 32);
+  out.writeUInt16LE(16, 34);
+  out.write("data", 36);
+  out.writeUInt32LE(out.length - 44, 40);
+  notes.forEach((hz, n) => {
+    for (let i = 0; i < each; i++) out.writeInt16LE(Math.round(9000 * Math.exp((-4 * i) / each) * Math.sin((2 * Math.PI * hz * i) / rate)), 44 + (n * each + i) * 2);
+  });
+  return out;
+}
+
+// Archive ZIP sans compression.
+function zip(files) {
+  const [parts, index] = [[], []];
+  let at = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const [path, data] = [Buffer.from(name), Buffer.from(text)];
+    const common = Buffer.alloc(26);
+    common.writeUInt16LE(20, 0);
+    common.writeUInt16LE(0x800, 2); // noms en UTF-8
+    common.writeUInt32LE(0x5c210000, 6);
+    common.writeUInt32LE(crc32(data), 10);
+    common.writeUInt32LE(data.length, 14);
+    common.writeUInt32LE(data.length, 18);
+    common.writeUInt16LE(path.length, 22);
+    const tail = Buffer.alloc(14);
+    tail.writeUInt32LE(at, 10);
+    parts.push(Buffer.from("PK\x03\x04"), common, path, data);
+    index.push(Buffer.from("PK\x01\x02\x14\x00"), common, tail, path);
+    at += 30 + path.length + data.length;
+  }
+  const directory = Buffer.concat(index);
+  const end = Buffer.alloc(18);
+  end.writeUInt16LE(Object.keys(files).length, 4);
+  end.writeUInt16LE(Object.keys(files).length, 6);
+  end.writeUInt32LE(directory.length, 8);
+  end.writeUInt32LE(at, 12);
+  return Buffer.concat([...parts, directory, Buffer.from("PK\x05\x06"), end]);
+}
+
+// Titres fictifs : [identifiant, nom, taille en Go, teinte ou rien pour une vignette automatique].
+const games = [
+  [9100010, say("Les Brumes d'Orval", "Mists of Orval"), 62, 265], [9100020, say("Turbo Comète", "Turbo Comet"), 18, 12], [9100030, say("Petit Potager", "Little Garden"), 2.4, 95],
+  [9100040, say("Néon Samouraï", "Neon Samurai"), 41, 310], [9100050, say("Abysses : le Réveil", "Abyss: Awakening"), 74, 195], [9100060, say("Taverne & Dragons", "Tavern & Dragons"), 9.6, 30],
+  [9100070, say("Station Polaire 7", "Polar Station 7"), 27, undefined], [9100080, say("Voltige", "Skybound"), 1.1, 170],
+];
+const card = `${sd}/steamapps`;
+const gameFiles = {};
+games.forEach(([id, name, size, hue], i) => {
+  const lib = i > 4 ? card : steam;
+  const dir = name.replace(/[:&]/g, "").replace(/ +/g, " ");
+  const played = Math.floor(Date.now() / 1000) - i * 90_000;
+  gameFiles[`${lib}/appmanifest_${id}.acf`] =
+    `"AppState"\n{\n\t"appid"\t\t"${id}"\n\t"name"\t\t"${name}"\n\t"installdir"\t\t"${dir}"\n\t"SizeOnDisk"\t\t"${Math.round(size * 2 ** 30)}"\n\t"LastPlayed"\t\t"${played}"\n}\n`;
+  gameFiles[`${lib}/common/${dir}/jeu.exe`] = 90 * MB;
+  gameFiles[`${lib}/common/${dir}/data/textures.pak`] = Math.min(size * 1024, 900) * MB;
+  gameFiles[`${steam}/compatdata/${id}/pfx/drive_c/users/steamuser/Documents/sauvegarde.sav`] = 40_000;
+  if (hue !== undefined) gameFiles[`${steam}/../appcache/librarycache/${id}/library_600x900.png`.replace("/steamapps/..", "")] = cover(hue);
+});
+
+// Les gros fichiers sont creux : ils n'occupent pas de mémoire.
+const fakeFiles = {
+  [`${downloads}/${say("sauvegarde-complète", "full-backup")}.img`]: 700 * MB,
+  [`${home}/Downloads/animation.webm`]: readFileSync("/demo/demo.webm"),
+  [`${downloads}/${say("mélodie", "melody")}.wav`]: melody(),
+  [`${home}/Downloads/mods.zip`]: zip({ [say("lisez-moi.txt", "readme.txt")]: "DeckDrop\n", "textures/été.ini": "[textures]\nqualite=haute\n" }),
+  [`${downloads}/${say("fond-ecran", "wallpaper")}.png`]: cover(210, 320, 200),
+  [`${home}/Downloads/notes.txt`]: say("Bienvenue dans la démo de DeckDrop !\n", "Welcome to the DeckDrop demo!\n"),
+  [`${downloads}/${emulators}/configuration.ini`]: "[video]\nresolution=1280x800\n",
+  [`${home}/Desktop/${say("Retour au mode Jeu", "Return to Gaming Mode")}.desktop`]: "[Desktop Entry]\n",
+  [`${home}/Documents/guide.pdf`]: 7 * MB,
+  ...Object.fromEntries([280, 20, 95, 170, 330, 45].map((hue, i) => [`${home}/Pictures/Captures/capture-0${i + 1}.png`, cover(hue, 640, 400)])),
+  [`${home}/Pictures/Captures/clip.webm`]: readFileSync("/demo/demo.webm"),
+  [`${home}/Emulation/roms/snes/${say("aventure", "adventure")}.sfc`]: 2 * MB,
+  [`${home}/Emulation/saves/${say("aventure", "adventure")}.srm`]: 8192,
+  [`${home}/.bashrc`]: "# fichier caché\n",
+  [`${sd}/${say("Films/Le voyage", "Movies/The Journey")}.mkv`]: 1500 * MB,
+  ...gameFiles,
+};
+let age = 0;
+for (const [path, content] of Object.entries(fakeFiles)) {
+  if (path.startsWith("/run/media/") && !existsSync(sd)) continue; // make demo CARTE=non
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, typeof content === "number" ? "" : content);
+  if (typeof content === "number") truncateSync(path, Math.round(content));
+  const date = new Date(Date.now() - ++age * 31 * 3600e3);
+  utimesSync(path, date, date);
+}
+
+execFileSync("tar", ["-czf", `${downloads}/${say("Outil", "Tool")}-Linux-x64.tar.gz`, "-C", downloads, "notes.txt", emulators]);
+
+// Simule l'accord de SteamOS pour rester éveillé.
+mkdirSync("/tmp/bin");
+writeFileSync("/tmp/bin/systemd-inhibit", "#!/bin/sh\nexec cat\n");
+chmodSync("/tmp/bin/systemd-inhibit", 0o755);
+mkdirSync("/tmp/reglages");
+writeFileSync("/tmp/reglages/deckdrop.json", JSON.stringify({ port: WEB_PORT, enabled: true, auth_enabled: false }));
+
+const server = spawn("/demo/deckdropd", ["-settings", "/tmp/reglages", "-home", home], {
+  stdio: ["pipe", "pipe", "inherit"],
+  env: { ...process.env, PATH: `/tmp/bin:${process.env.PATH}` },
+});
+server.on("exit", (code) => process.exit(code ?? 1));
+for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => server.stdin.end());
+
+const pending = new Map();
+const streams = new Set();
+let nextId = 1;
+createInterface({ input: server.stdout }).on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.event) for (const s of streams) s.write(`event: ${m.event}\ndata: ${JSON.stringify(m.data)}\n\n`);
+  else {
+    pending.get(m.id)?.(m);
+    pending.delete(m.id);
+  }
+});
+
+const ask = (method, params = {}) =>
+  new Promise((resolve) => {
+    const id = nextId++;
+    pending.set(id, resolve);
+    server.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
+  });
+
+// Connecte le serveur SFTP d'essai, s'il tourne, puis active le code d'accès.
+async function prepare() {
+  const post = async (path, body) => {
+    const response = await fetch(`http://127.0.0.1:${WEB_PORT}/api/${path}`, {
+      method: "POST", headers: { "X-DeckDrop": "1", "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    return response.json();
+  };
+  await post("favorites", { src: "deck", path: `${home}/Downloads`, dir: true, name: "", on: true });
+  await post("favorites", { src: "deck", path: `${downloads}/${emulators}/configuration.ini`, dir: false, name: "", on: true });
+  const nas = { type: "sftp", name: say("NAS de démo", "Home NAS"), host: "127.0.0.1", port: 12022, user: "marin", password: "secret-marin", start: "/partage" };
+  const [root, folder] = [dirname(shared), basename(shared)];
+  let saved = await post("remotes", nas);
+  if (saved.error === "host_key") saved = await post("remotes", { ...nas, host_key: saved.host_key });
+  if (!saved.id) return console.log("serveur SFTP d'essai absent :", saved.message);
+  await post("folders", { src: saved.id, path: root, name: folder });
+  await post("remotes", { ...nas, id: saved.id, host_key: saved.host_key, start: shared });
+  for (const name of [say("Sauvegardes", "Backups"), say("Films", "Movies"), "Photos"]) await post("folders", { src: saved.id, path: shared, name });
+  await post("jobs", { kind: "copy", src: "deck", paths: [`${home}/Documents/guide.pdf`, `${home}/Downloads/notes.txt`], dst: saved.id, dir: shared, conflict: "skip" });
+}
+
+const local = new BlockList();
+for (const [net, bits] of [["10.0.0.0", 8], ["172.16.0.0", 12], ["192.168.0.0", 16], ["127.0.0.0", 8], ["100.64.0.0", 10]]) {
+  local.addSubnet(net, bits);
+}
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css" };
+
+const panel = createServer(async (req, res) => {
+  const host = (req.headers.host ?? "").replace(/:\d+$/, "");
+  if (!local.check(req.socket.remoteAddress ?? "") || !(isIP(host) || host === "localhost")) return res.writeHead(403).end();
+  const path = new URL(req.url, "http://demo").pathname;
+  if (path === "/events") {
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+    res.write("\n");
+    streams.add(res);
+    return req.on("close", () => streams.delete(res));
+  }
+  if (path === "/call") {
+    if (req.method !== "POST" || !req.headers["x-deckdrop-demo"]) return res.writeHead(403).end();
+    let body = "";
+    for await (const part of req) if ((body += part).length > 10_000) return res.writeHead(413).end();
+    let call;
+    try {
+      call = JSON.parse(body);
+    } catch {
+      return res.writeHead(400).end();
+    }
+    const id = nextId++;
+    pending.set(id, (m) => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(m)));
+    return server.stdin.write(`${JSON.stringify({ id, method: call.method, params: call.params })}\n`);
+  }
+  try {
+    const name = path === "/" ? "index.html" : normalize(path);
+    const data = readFileSync(join("/demo/panneau", name));
+    res.writeHead(200, { "Content-Type": types[extname(name)] ?? "application/octet-stream" }).end(data);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await ask("status"); // attend que le serveur réponde
+await prepare().catch((e) => console.log("préparation incomplète :", e.message));
+await ask("generate_code");
+panel.listen(PANEL_PORT, "0.0.0.0", () => console.log(`Interface : port ${WEB_PORT}, panneau simulé : port ${PANEL_PORT}`));

@@ -1,0 +1,35 @@
+# Vrais serveurs pour tester les connexions, accessibles depuis cette machine seulement.
+name: deckdrop-serveurs
+services:
+  sftp:
+    image: atmoz/sftp:alpine
+    command: marin:secret-marin:1001:100:partage
+    ports: ["127.0.0.1:12022:22"]
+  ftp: # accepte FTP simple et FTPS explicite
+    image: stilliard/pure-ftpd
+    environment:
+      PUBLICHOST: 127.0.0.1
+      FTP_USER_NAME: marin
+      FTP_USER_PASS: secret-marin
+      FTP_USER_HOME: /home/marin
+      FTP_PASSIVE_PORTS: "40000:40009"
+      ADDED_FLAGS: "--tls=1"
+      TLS_CN: localhost
+      TLS_ORG: DeckDrop
+      TLS_C: FR
+    ports: ["127.0.0.1:12021:21", "127.0.0.1:40000-40009:40000-40009"]
+  smb:
+    image: dperson/samba
+    command: -p -u "marin;secret-marin" -s "partage;/partage;yes;no;no;marin"
+    tmpfs: ["/partage:mode=777"]
+    ports: ["127.0.0.1:12445:445"]
+  webdav:
+    image: bytemark/webdav
+    environment: { AUTH_TYPE: Basic, USERNAME: marin, PASSWORD: secret-marin }
+    ports: ["127.0.0.1:12080:80"]
+  s3:
+    image: ghcr.io/versity/versitygw
+    command: posix /data
+    environment: { ROOT_ACCESS_KEY: marin, ROOT_SECRET_KEY: secret-marin }
+    tmpfs: ["/data"]
+    ports: ["127.0.0.1:12900:7070"]

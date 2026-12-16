@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1c3350"/><stop offset="1" stop-color="#0a1424"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#fond)"/>
+  <g transform="translate(66 99) scale(0.95)">
+    <defs>
+      <linearGradient id="dd-corps" x1="0" y1="0" x2="1" y2="0.25">
+        <stop stop-color="#22d3ee" />
+        <stop offset="1" stop-color="#1d6bff" />
+      </linearGradient>
+      <linearGradient id="dd-fleche" x1="0" y1="0" x2="0" y2="1">
+        <stop stop-color="#67e8f9" />
+        <stop offset="1" stop-color="#2f8bff" />
+      </linearGradient>
+    </defs>
+    <path d="M112 150V46q0-26 26-26h96l54 54v76M232 22v34q0 20 20 20h34" fill="none" stroke="url(#dd-corps)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
+    <path
+      fill-rule="evenodd"
+      d="M62 140H338q50 0 50 50v60q0 50-50 50H62q-50 0-50-50v-60q0-50 50-50ZM118 160q-12 0-12 12v96q0 12 12 12H282q12 0 12-12v-96q0-12-12-12Z"
+      fill="url(#dd-corps)"
+    />
+    <path d="M52 174h14v14h14v14h-14v14h-14v-14h-14v-14h14Z" fill="#0b1626" />
+    <g fill="#0b1626">
+      <circle cx="341" cy="176" r="8" /><circle cx="341" cy="212" r="8" /><circle cx="323" cy="194" r="8" /><circle cx="359" cy="194" r="8" />
+      <circle cx="59" cy="250" r="12" /><circle cx="341" cy="250" r="12" />
+    </g>
+    <path d="M178 148h44v52h34l-56 58-56-58h34Z" fill="url(#dd-fleche)" />
+    <path d="M178 122h12v18h-12zM196 106h10v34h-10zM212 124h10v16h-10zM184 96h8v14h-8zM210 88h8v22h-8zM197 78h7v16h-7z" fill="url(#dd-fleche)" />
+  </g>
+</svg>

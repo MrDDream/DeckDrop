@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DeckDrop: your Steam Deck's files, in your browser</title>
+  <meta name="description" content="A Decky Loader plugin that lets you manage your Steam Deck's files from any computer or phone on your network.">
+  <meta name="theme-color" content="#0a0b0c">
+  <meta property="og:title" content="DeckDrop: your Steam Deck's files, in your browser">
+  <meta property="og:description" content="A Decky Loader plugin that lets you manage your Steam Deck's files from any computer or phone on your network.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://mrddream.github.io/DeckDrop/img/en/hero.webp">
+  <link rel="alternate" hreflang="fr" href="fr/">
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="./">
+      <svg viewBox="0 0 400 330" aria-hidden="true">
+    <defs>
+      <linearGradient id="dd-corps" x1="0" y1="0" x2="1" y2="0.25">
+        <stop stop-color="#22d3ee" />
+        <stop offset="1" stop-color="#1d6bff" />
+      </linearGradient>
+      <linearGradient id="dd-fleche" x1="0" y1="0" x2="0" y2="1">
+        <stop stop-color="#67e8f9" />
+        <stop offset="1" stop-color="#2f8bff" />
+      </linearGradient>
+    </defs>
+    <path d="M112 150V46q0-26 26-26h96l54 54v76M232 22v34q0 20 20 20h34" fill="none" stroke="url(#dd-corps)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
+    <path
+      fill-rule="evenodd"
+      d="M62 140H338q50 0 50 50v60q0 50-50 50H62q-50 0-50-50v-60q0-50 50-50ZM118 160q-12 0-12 12v96q0 12 12 12H282q12 0 12-12v-96q0-12-12-12Z"
+      fill="url(#dd-corps)"
+    />
+    <path d="M52 174h14v14h14v14h-14v14h-14v-14h-14v-14h14Z" fill="#0b1626" />
+    <g fill="#0b1626">
+      <circle cx="341" cy="176" r="8" /><circle cx="341" cy="212" r="8" /><circle cx="323" cy="194" r="8" /><circle cx="359" cy="194" r="8" />
+      <circle cx="59" cy="250" r="12" /><circle cx="341" cy="250" r="12" />
+    </g>
+    <path d="M178 148h44v52h34l-56 58-56-58h34Z" fill="url(#dd-fleche)" />
+    <path d="M178 122h12v18h-12zM196 106h10v34h-10zM212 124h10v16h-10zM184 96h8v14h-8zM210 88h8v22h-8zM197 78h7v16h-7z" fill="url(#dd-fleche)" />
+  </svg>
+      <svg viewBox="0 0 268 26" role="img" aria-label="DeckDrop"><g fill="none" stroke="currentColor" stroke-width="5.4" stroke-linejoin="round"><path d="M0 0H19Q26 0 26 7V13Q26 20 19 20H0V8" transform="translate(3 3)"/><path d="M26 0H7Q0 0 0 7V13Q0 20 7 20H26M4 10H25" transform="translate(36.6 3)"/><path d="M26 0H7Q0 0 0 7V13Q0 20 7 20H26" transform="translate(70.2 3)"/><path d="M0 0V20M25 0 10 10 25 20M0 10H10" transform="translate(103.8 3)"/><path d="M0 0H19Q26 0 26 7V13Q26 20 19 20H0V8" transform="translate(137.4 3)"/><path d="M0 20V0H19Q26 0 26 6.500T19 13H5M15 13 26 20" transform="translate(171 3)"/><path d="M7 0H19Q26 0 26 7V13Q26 20 19 20H7Q0 20 0 13V7Q0 0 7 0Z" transform="translate(204.6 3)"/><path d="M0 20V0H19Q26 0 26 7T19 14H5" transform="translate(238.2 3)"/></g></svg>
+    </a>
+    <a class="plain far" href="#features">Features</a>
+    <a class="plain far" href="#install">Install</a>
+    <a class="plain" href="https://github.com/MrDDream/DeckDrop">GitHub</a>
+    <a class="plain" href="fr/" lang="fr">Français</a>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div class="wrap">
+        <h1>Your Steam Deck’s files, in your browser</h1>
+        <p class="lead">DeckDrop is a Decky Loader plugin. Switch it on, scan the QR code, then move files between your computer, your phone, your Deck and your servers. No cable, no SSH, nothing to install on the other device.</p>
+        <div class="actions">
+          <a class="button" href="#install">Install DeckDrop</a>
+          <a class="button quiet" href="https://github.com/MrDDream/DeckDrop">View on GitHub</a>
+        </div>
+        <p class="state">Test release: tried on a simulated Deck, not yet on real hardware.</p>
+      </div>
+      <div class="stage">
+        <div class="laptop">
+          <div class="lid"><div class="screen"><img src="img/en/desktop.webp" width="2160" height="1290" alt="DeckDrop in a desktop browser: a NAS on the left, Steam Deck screenshots on the right, and a copy in progress"></div></div>
+          <div class="base"></div>
+        </div>
+        <div class="handheld">
+          <svg viewBox="0 0 500 200" aria-hidden="true">
+            <g fill="#0b0c0d" stroke="#4a4e55" stroke-width="1.5">
+              <circle cx="80" cy="58" r="17"/><circle cx="420" cy="58" r="17"/>
+              <rect x="56" y="92" width="44" height="44" rx="9"/><rect x="400" y="92" width="44" height="44" rx="9"/>
+              <path d="M34 42h9v9h9v9h-9v9h-9v-9h-9v-9h9Z"/>
+              <circle cx="462" cy="42" r="5.5"/><circle cx="462" cy="68" r="5.5"/><circle cx="449" cy="55" r="5.5"/><circle cx="475" cy="55" r="5.5"/>
+            </g>
+            <g fill="#2c3035"><circle cx="80" cy="58" r="10"/><circle cx="420" cy="58" r="10"/><rect x="72" y="150" width="20" height="7" rx="3.5"/><rect x="408" y="150" width="20" height="7" rx="3.5"/></g>
+          </svg>
+          <div class="screen"><img src="img/en/panel.webp" width="1920" height="1200" alt="The DeckDrop panel in the Steam Deck quick access menu"></div>
+        </div>
+        <div class="phone"><div class="screen"><img src="img/en/phone.webp" width="780" height="1600" alt="DeckDrop on a phone, showing the Downloads folder"></div></div>
+      </div>
+    </div>
+
+    <section class="wrap open">
+      <div>
+        <div class="head"><h2>Open it from the sofa</h2><p>Everything starts in the quick access menu.</p></div>
+        <ol class="steps">
+          <li><div><h3>Switch it on</h3><p>Open DeckDrop in the Decky menu. It runs as the normal user, never as root.</p></div></li>
+          <li><div><h3>Scan the QR code</h3><p>Your phone signs in straight away. On a computer, type the address shown: <code>http://steamdeck.local:8787</code> may work too.</p></div></li>
+          <li><div><h3>Move your files</h3><p>The other device only needs a browser. Copies between the Deck and a server go on after you close the page.</p></div></li>
+        </ol>
+      </div>
+      <div class="panel"><img src="img/en/panel.webp" width="1920" height="1200" loading="lazy" alt="The DeckDrop panel in the Steam Deck quick access menu"></div>
+    </section>
+
+    <section class="wrap" id="features">
+      <div class="head"><h2>Copies that finish</h2><p>Wi-Fi drops, batteries run out, plugins get updated. DeckDrop picks the copy up again instead of starting over.</p></div>
+      <figure class="run">
+        <div class="track" aria-hidden="true">
+          <div class="fill"></div>
+          <i class="mark" style="left:26%"><span>Wi-Fi drops</span></i>
+          <i class="mark" style="left:50%"><span>You press pause</span></i>
+          <i class="mark" style="left:74%"><span>The Deck restarts</span></i>
+        </div>
+        <figcaption>Measured on a 120 MB copy to an SFTP server: three interruptions, 8.6 MB sent again.</figcaption>
+      </figure>
+      <div class="facts">
+        <div><h3>Resumes by itself</h3><p>Copies in progress on the Deck are kept on disk. After a restart they carry on, without doubling or replacing anything.</p></div>
+        <div><h3>Never overwrites silently</h3><p>If a name is taken, you choose: keep both, replace or skip. A file only gets its final name once it is complete.</p></div>
+        <div><h3>Retries only what failed</h3><p>One button restarts the failed files and leaves the rest alone.</p></div>
+        <div><h3>Quick with small files</h3><p>They travel in groups: 1,000 files of 10 KB took 0.2 seconds on our test computer.</p></div>
+      </div>
+    </section>
+
+    <section class="wrap">
+      <div class="head"><h2>Up to four places, side by side</h2><p>Your computer, the Deck, its SD card and your servers each get their own pane. Drag from one to another, or copy and paste.</p></div>
+      <div class="wide"><img src="img/en/games.webp" width="2160" height="1290" loading="lazy" alt="The games view with cover art, next to a NAS"></div>
+    </section>
+
+    <section class="wrap beside">
+      <div class="head">
+        <h2>The same thing in your pocket</h2><p>The phone layout is not a cut-down version.</p>
+        <ul class="list">
+          <li>Games by name and cover, with direct access to their saves and Proton data</li>
+          <li>Thumbnails and previews for pictures, videos and sound</li>
+          <li>A text editor for configuration files</li>
+          <li>ZIP, RAR, 7z and TAR archives extracted on the Deck</li>
+          <li>Trash, favorites, history and storage by category</li>
+          <li>English and French, dark and light</li>
+        </ul>
+      </div>
+      <div class="phone"><div class="screen"><img src="img/en/phone-menu.webp" width="780" height="1600" loading="lazy" alt="The DeckDrop menu on a phone: games, favorites, Deck folders and servers"></div></div>
+    </section>
+
+    <section class="wrap">
+      <div class="head"><h2>Your servers too</h2><p>The Deck does the transfer itself, so the page can be closed. Downloads to the Deck resume where they stopped with all of them.</p></div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th scope="col">Server</th><th scope="col">Interrupted upload</th><th scope="col">Good to know</th></tr></thead>
+          <tbody>
+            <tr><td>SFTP</td><td>Resumes where it stopped</td><td>The server’s identity is checked on first use</td></tr>
+            <tr><td>FTP, FTPS</td><td>Resumes where it stopped, if the server allows it</td><td>FTPS encrypts the connection</td></tr>
+            <tr><td>SMB</td><td>Resumes where it stopped</td><td>Windows shares and most NAS boxes</td></tr>
+            <tr><td>WebDAV</td><td>That file starts again</td><td>Nextcloud, for example</td></tr>
+            <tr><td>S3</td><td>That file starts again</td><td>Amazon and compatible services</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="wrap two" id="install">
+      <div class="card">
+        <h2>Install</h2>
+        <ol>
+          <li>Install <a href="https://decky.xyz">Decky Loader</a> on your Deck.</li>
+          <li>In Decky’s settings, turn on developer mode.</li>
+          <li>In the developer section, install the DeckDrop ZIP from its file or URL.</li>
+          <li>Open DeckDrop in the quick access menu.</li>
+        </ol>
+        <a class="button" href="https://github.com/MrDDream/DeckDrop#install">Full instructions</a>
+      </div>
+      <div class="card">
+        <h2>Before you start</h2>
+        <ul>
+          <li>Only use DeckDrop on a network you trust. The default address is HTTP, so files and the code travel unencrypted. The same address also works in HTTPS, with a certificate made by your Deck.</li>
+          <li>A code is required by default, and only devices on the local network are accepted.</li>
+          <li>Server passwords are never sent back to the browser in readable form.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer><div class="wrap"><p>Free software under the GPL-3.0 licence. Server connections use <a href="https://rclone.org">rclone</a>. Built with the help of an AI (Claude).</p><p>DeckDrop is an independent project, not affiliated with Valve or Decky Loader. The games shown are made up.</p></div></footer>
+</body>
+</html>

@@ -1,0 +1,90 @@
+import { Database, Eye, Languages, LayoutPanelLeft, Palette, Settings, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import type { Session, SystemInfo } from "./api";
+import { t } from "./i18n";
+import { resetPanes } from "./panes";
+import { changeSettings, useSettings } from "./settings";
+import { Badge, Button, Dialog } from "./ui";
+
+export function Choice<T extends string>({ label, icon, value, options, onChange }: { label: string; icon?: LucideIcon; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <fieldset>
+      <legend className={`flex items-center gap-3 text-sm font-medium ${icon ? "mb-3" : "mb-2"}`}>
+        {icon && <Badge icon={icon} />} {label}
+      </legend>
+      <div className={`grid gap-1 bg-ink p-1 ${options.length > 3 ? "grid-cols-3 rounded-[22px] sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none sm:rounded-full" : "auto-cols-fr grid-flow-col rounded-full"}`}>
+        {options.map(([id, text]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={value === id}
+            onClick={() => onChange(id)}
+            className={`truncate rounded-full px-0.5 py-2 text-[13px] sm:text-sm transition ${value === id ? "bg-fill font-semibold text-white" : "text-soft hover:text-fg"}`}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export const Switch = ({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) => (
+  <label className="flex cursor-pointer items-center justify-between gap-4 text-sm font-medium">
+    {label}
+    <input
+      type="checkbox"
+      role="switch"
+      checked={checked}
+      onChange={(e) => onChange(e.target.checked)}
+      className="relative h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-line transition before:absolute before:left-0.5 before:top-0.5 before:size-5 before:rounded-full before:bg-white before:shadow before:transition checked:bg-fg checked:before:bg-panel checked:before:translate-x-5"
+    />
+  </label>
+);
+
+const Card = ({ icon, children }: { icon?: LucideIcon; children: ReactNode }) => (
+  <section className="flex items-center gap-3 rounded-card bg-raised/50 p-3.5">
+    {icon && <Badge icon={icon} />}
+    <div className="min-w-0 flex-1">{children}</div>
+  </section>
+);
+
+export function SettingsDialog({ session, info, close }: { session: Session; info?: SystemInfo; close: () => void }) {
+  const { theme, lang, hidden } = useSettings();
+  return (
+    <Dialog title={t("nav.settings")} icon={Settings} size="lg" close={close}>
+      <div className="space-y-3">
+        <Card>
+          <Choice
+            icon={Palette}
+            label={t("settings.theme")}
+            value={theme}
+            options={[["system", t("settings.system")], ["light", t("settings.light")], ["dark", t("settings.dark")]]}
+            onChange={(theme) => changeSettings({ theme })}
+          />
+        </Card>
+        <Card>
+          <Choice icon={Languages} label={t("settings.lang")} value={lang} options={[["auto", t("settings.auto")], ["fr", "Français"], ["en", "English"]]} onChange={(lang) => changeSettings({ lang })} />
+        </Card>
+        <Card icon={Eye}>
+          <Switch label={t("settings.hidden")} checked={hidden} onChange={(hidden) => changeSettings({ hidden })} />
+        </Card>
+        <Card icon={Database}>
+          <p className="text-xs text-soft">{t(session.storage === "browser" ? "settings.private" : "settings.shared")}</p>
+        </Card>
+        <Button
+          className="flex w-full items-center justify-center gap-2"
+          onClick={() => {
+            resetPanes();
+            close();
+          }}
+        >
+          <LayoutPanelLeft className="size-4" /> {t("settings.layout")}
+        </Button>
+        <p className="pt-1 text-center text-xs text-soft">
+          {[`DeckDrop ${session.version}`, info?.os, info?.model].filter(Boolean).join(" · ")}
+        </p>
+      </div>
+    </Dialog>
+  );
+}

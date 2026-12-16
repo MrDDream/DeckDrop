@@ -1,0 +1,109 @@
+// Package config conserve les réglages de DeckDrop dans un fichier JSON privé.
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+const DefaultPort = 8787
+
+// Session est un navigateur connecté. Seule l'empreinte du jeton est gardée.
+type Session struct {
+	Hash  string    `json:"hash"`
+	Agent string    `json:"agent"`
+	Seen  time.Time `json:"seen"`
+}
+
+type Data struct {
+	Port        int  `json:"port"`
+	Enabled     bool `json:"enabled"`
+	AuthEnabled bool `json:"auth_enabled"`
+	// InBrowser laisse chaque navigateur garder ses favoris, réglages et serveurs.
+	InBrowser    bool      `json:"in_browser,omitempty"`
+	PasswordSalt []byte    `json:"password_salt,omitempty"`
+	PasswordHash []byte    `json:"password_hash,omitempty"`
+	Sessions     []Session `json:"sessions,omitempty"`
+}
+
+type Store struct {
+	mu   sync.Mutex
+	path string
+	data Data
+}
+
+// Open lit les réglages. Un fichier illisible est une erreur : repartir des
+// valeurs par défaut effacerait silencieusement le mot de passe.
+func Open(dir string) (*Store, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	s := &Store{
+		path: filepath.Join(dir, "deckdrop.json"),
+		data: Data{Port: DefaultPort, Enabled: true, AuthEnabled: true},
+	}
+	raw, err := os.ReadFile(s.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &s.data); err != nil {
+		return nil, fmt.Errorf("réglages illisibles (%s) : %w", s.path, err)
+	}
+	return s, nil
+}
+
+// Get renvoie une copie indépendante des réglages.
+func (s *Store) Get() Data {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.data.clone()
+}
+
+// Update applique change puis enregistre. En cas d'échec, rien n'est modifié.
+func (s *Store) Update(change func(*Data)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.data.clone()
+	change(&next)
+	raw, err := json.MarshalIndent(next, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := writeAtomic(s.path, raw); err != nil {
+		return err
+	}
+	s.data = next
+	return nil
+}
+
+func (d Data) clone() Data {
+	d.Sessions = append([]Session(nil), d.Sessions...)
+	return d
+}
+
+func writeAtomic(path string, raw []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".deckdrop-*") // créé en 0600
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err = f.Write(raw); err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}

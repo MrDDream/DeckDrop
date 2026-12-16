@@ -1,0 +1,89 @@
+// Package favorites garde les emplacements favoris sur le Deck, pour les retrouver
+// depuis tous les appareils.
+package favorites
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+)
+
+const limit = 300
+
+var ErrFull = errors.New("trop de favoris")
+
+type Favorite struct {
+	Source string `json:"src"`
+	Path   string `json:"path"`
+	Dir    bool   `json:"dir"`
+	Name   string `json:"name,omitempty"` // nom affiché, celui d'un jeu par exemple
+}
+
+type Store struct {
+	path string
+	mu   sync.Mutex
+	list []Favorite
+}
+
+func Open(dir string) (*Store, error) {
+	s := &Store{path: filepath.Join(dir, "favoris.json"), list: []Favorite{}}
+	raw, err := os.ReadFile(s.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &s.list); err != nil {
+		return nil, fmt.Errorf("favoris illisibles (%s) : %w", s.path, err)
+	}
+	return s, nil
+}
+
+func (s *Store) List() []Favorite {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.list)
+}
+
+// Set ajoute ou retire un favori. Répéter la même demande est sans effet.
+func (s *Store) Set(f Favorite, on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := slices.DeleteFunc(slices.Clone(s.list), func(x Favorite) bool { return x.Source == f.Source && x.Path == f.Path })
+	if on {
+		if len(next) >= limit {
+			return ErrFull
+		}
+		next = append(next, f)
+	}
+	return s.write(next)
+}
+
+// Forget retire les favoris d'un serveur supprimé.
+func (s *Store) Forget(source string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.write(slices.DeleteFunc(slices.Clone(s.list), func(x Favorite) bool { return x.Source == source }))
+}
+
+func (s *Store) write(list []Favorite) error {
+	raw, err := json.MarshalIndent(list, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		return err
+	}
+	s.list = list
+	return nil
+}

@@ -1,0 +1,11 @@
+{
+  "name": "DeckDrop",
+  "author": "MrDDream",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["files", "transfer", "web"],
+    "description": "Gère les fichiers du Steam Deck depuis un navigateur, sur le réseau local.",
+    "image": ""
+  }
+}
