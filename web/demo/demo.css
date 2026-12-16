@@ -41,3 +41,5 @@ input:focus-visible { outline: 2px solid #fff; }
 
 /* Steam impose la forme de ses boutons par des règles plus précises que celles d'un plugin. */
 .deck .DialogButton.Focusable.Steam, .modal .DialogButton.Focusable.Steam { display: block; width: 100%; min-width: 144px; height: auto; margin: 0; padding: 10px 16px; border-radius: 2px; font-size: 16px; line-height: 20px; letter-spacing: 0.5px; }
+/* Le titre du menu de Steam porte une bande floue, gênante hors de ce menu. */
+.modal .steam-title { background: #0e2a3a; box-shadow: 0 0 12px 12px #0e2a3a; position: relative; z-index: 1; }

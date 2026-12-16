@@ -18,7 +18,7 @@ export type HistoryEntry = {
   state: "done" | "partial" | "failed" | "cancelled"; files: number; bytes: number; millis: number; ended: string; errors?: string[];
 };
 export type GameFolder = { id: "install" | "data" | "prefix" | "saves" | "shaders" | "workshop" | "screenshots"; path: string };
-export type Game = { id: string; name: string; steam: boolean; size: number; cover: boolean; wide: boolean; measuring?: boolean; folders?: GameFolder[] };
+export type Game = { id: string; name: string; steam: boolean; size: number; cover: boolean; wide: boolean; icon: boolean; measuring?: boolean; folders?: GameFolder[] };
 export type Favorite = { src: string; path: string; dir: boolean; name?: string };
 export type TrashItem = { id: string; name: string; from: string; deleted: string; dir: boolean; size: number };
 export type StoragePart = { id: "games" | "gamedata" | "files" | "roms" | "trash" | "other"; size: number };

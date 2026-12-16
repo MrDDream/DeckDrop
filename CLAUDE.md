@@ -31,6 +31,8 @@ Déjà là : panneaux côte à côte, transferts avec pause et reprise, corbeill
 
 - HTTP par défaut : tout doit marcher sans service worker, `crypto.subtle` ni presse-papiers. Le même port répond aussi en HTTPS (certificat auto-signé, `internal/secure`), seulement pour l'accès au disque du poste dans Chrome et Edge
 - Pas de root : le serveur tourne avec l'utilisateur `deck`
+- DeckDrop ne démarre pas tout seul à l'allumage du Deck, sauf option (`Booted` dans `internal/config`) ; une relance du plugin garde l'état
+- Éveil : Decky lance le plugin hors de la session, donc `internal/inhibit` demande le verrou par `systemd-run --user`
 - Les protections `Host`, `Origin` et `X-DeckDrop` restent actives même sans mot de passe
 - Ne jamais écraser un fichier sans accord explicite, sur le Deck comme sur le disque du poste (`web/src/diskjobs.ts`) ; écrire dans un fichier partiel puis renommer
 - Une suppression interrompue ne reprend jamais seule après un redémarrage

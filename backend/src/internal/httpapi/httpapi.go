@@ -104,7 +104,8 @@ func (a *API) Handler() http.Handler {
 	private.HandleFunc("POST /api/remotes", a.remoteSave)
 	private.HandleFunc("DELETE /api/remotes/{id}", a.remoteDelete)
 	private.HandleFunc("GET /api/games", a.gameList)
-	private.HandleFunc("GET /api/games/{id}/cover", a.gameCover)
+	private.HandleFunc("GET /api/games/{id}/cover", a.gameImage("cover"))
+	private.HandleFunc("GET /api/games/{id}/icon", a.gameImage("icon"))
 	private.HandleFunc("POST /api/uploads", a.uploadBegin)
 	private.HandleFunc("POST /api/uploads/batch", a.uploadBatch)
 	private.HandleFunc("PATCH /api/uploads/{id}", a.uploadWrite)
@@ -155,7 +156,7 @@ func (a *API) protect(next http.Handler) http.Handler {
 			h.Set("Cache-Control", "no-store")
 			// Une image ou un lien de téléchargement ne peut pas porter d'en-tête. Ces
 			// lectures sont sans effet, et leur contenu reste illisible pour un autre site.
-			plain := r.Method == http.MethodGet && (r.URL.Path == "/api/download" || r.URL.Path == "/api/preview" || r.URL.Path == "/api/thumb" || strings.HasSuffix(r.URL.Path, "/cover"))
+			plain := r.Method == http.MethodGet && (r.URL.Path == "/api/download" || r.URL.Path == "/api/preview" || r.URL.Path == "/api/thumb" || strings.HasSuffix(r.URL.Path, "/cover") || strings.HasSuffix(r.URL.Path, "/icon"))
 			if !plain && r.Header.Get(guardHeader) == "" {
 				fail(w, http.StatusForbidden, "bad_origin", "requête refusée")
 				return

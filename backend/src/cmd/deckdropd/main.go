@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -40,6 +41,7 @@ import (
 var version = "dev"
 
 type app struct {
+	resume  func() // reprend les transferts interrompus, une seule fois
 	store   *config.Store
 	auth    *auth.Auth
 	inhibit *inhibit.Inhibitor
@@ -69,6 +71,10 @@ func run(settings, home string) error {
 	}
 	store, err := config.Open(settings)
 	if err != nil {
+		return err
+	}
+	boot, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err := store.Booted(strings.TrimSpace(string(boot))); err != nil {
 		return err
 	}
 	authentication, err := auth.New(store)
@@ -131,7 +137,8 @@ func run(settings, home string) error {
 		},
 	})
 	a.handler = api.Handler()
-	api.Jobs.Restore(interrupted)
+	// Les transferts interrompus attendent que DeckDrop soit allumé.
+	a.resume = sync.OnceFunc(func() { api.Jobs.Restore(interrupted) })
 
 	if store.Get().Enabled {
 		a.start()
@@ -209,6 +216,13 @@ func (a *app) register(c *control.Conn) {
 		}
 		return nil
 	})
+	command("set_autostart", func(p json.RawMessage) error {
+		var v struct{ Autostart bool }
+		if err := json.Unmarshal(p, &v); err != nil {
+			return err
+		}
+		return a.store.Update(func(d *config.Data) { d.Autostart = v.Autostart })
+	})
 	command("test_awake", func(json.RawMessage) error { a.inhibit.Test(); return nil })
 	c.Handle("link", func(json.RawMessage) (any, error) { return a.link() })
 }
@@ -253,7 +267,7 @@ func (a *app) status() map[string]any {
 		"version": version, "enabled": d.Enabled, "running": running, "error": problem,
 		"port": d.Port, "urls": urls, "local_name": fmt.Sprintf("http://%s.local:%d", netinfo.Hostname(), d.Port),
 		"auth": d.AuthEnabled, "code": a.auth.Code(), "sessions": len(d.Sessions),
-		"in_browser": d.InBrowser, "update": a.updates.Available(),
+		"autostart": d.Autostart, "in_browser": d.InBrowser, "update": a.updates.Available(),
 		"awake": state, "awake_detail": detail,
 	}
 }
@@ -289,6 +303,7 @@ func (a *app) start() {
 		}
 	}()
 	log.Printf("à l'écoute sur le port %d", port)
+	a.resume()
 }
 
 func (a *app) stop() {

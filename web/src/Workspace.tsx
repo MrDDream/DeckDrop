@@ -1,7 +1,8 @@
 import { Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { Session } from "./api";
 import { client, useFavorites, useRemotes } from "./client";
+import { Divider } from "./Divider";
 import { FavoritesPane } from "./FavoritesPane";
 import { FilesPane } from "./FilesPane";
 import { GamesPane } from "./GamesPane";
@@ -69,9 +70,12 @@ export function Workspace({ session }: { session: Session }) {
       <div className="flex min-h-0 flex-1 md:gap-3">
         <Sidebar open={menu} close={() => setMenu(false)} />
         <main className="flex min-w-0 flex-1 overflow-hidden bg-panel max-md:rounded-t-card md:overflow-x-auto md:rounded-card">
-          {panes.map((p) =>
-            p.loc.kind === "games" ? <GamesPane key={p.id} pane={p} /> : p.loc.kind === "favorites" ? <FavoritesPane key={p.id} pane={p} /> : p.loc.kind === "trash" ? <TrashPane key={p.id} pane={p} /> : <FilesPane key={p.id} pane={p} />,
-          )}
+          {panes.map((p, i) => (
+            <Fragment key={p.id}>
+              {i > 0 && <Divider index={i - 1} />}
+              {p.loc.kind === "games" ? <GamesPane pane={p} /> : p.loc.kind === "favorites" ? <FavoritesPane pane={p} /> : p.loc.kind === "trash" ? <TrashPane pane={p} /> : <FilesPane pane={p} />}
+            </Fragment>
+          ))}
         </main>
       </div>
     </div>

@@ -175,6 +175,64 @@ test("jeux : jaquette et ouverture du dossier", async ({ page, deck }, info) => 
   await expect(page.getByText("Perso", { exact: true })).toBeVisible();
 });
 
+test("jeux : liste avec les icônes carrées", async ({ page, deck }, info) => {
+  await scan(page, deck);
+  if (mobile()) await page.getByRole("button", { name: "Emplacements" }).tap();
+  await page.getByRole("navigation").getByRole("button", { name: "Jeux", exact: true }).click();
+  const games = page.locator("[data-pane=games]");
+  await games.getByRole("button", { name: "Afficher en liste" }).click();
+  const game = games.getByRole("button", { name: 'Jeu "Test"', exact: true });
+  await expect(game).toContainText("512 Mo");
+  const image = game.locator("img");
+  await expect(image).toHaveAttribute("src", /\/icon$/);
+  await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  const box = (await image.boundingBox())!;
+  expect(box.width).toBe(box.height);
+  await expect(games.getByRole("button", { name: "Raccourci", exact: true })).toContainText("Non Steam");
+  await page.screenshot({ path: info.outputPath("jeux-liste.png") });
+  await page.reload();
+  await expect(games.getByRole("button", { name: "Afficher en vignettes" })).toBeVisible();
+  await open(game);
+  await expect(row(deckPane(page).first(), "jeu.exe").or(row(deckPane(page).last(), "jeu.exe")).first()).toBeVisible();
+});
+
+test("panneaux : largeur réglable", async ({ page, deck }) => {
+  test.skip(mobile(), "un seul panneau sur téléphone");
+  await scan(page, deck);
+  const widths = () => page.locator("main > section").evaluateAll((all) => all.map((s) => Math.round(s.getBoundingClientRect().width)));
+  const bar = page.getByRole("separator", { name: "Largeur des panneaux" });
+  const drag = async (by: number) => {
+    const b = (await bar.boundingBox())!;
+    await page.mouse.move(b.x, b.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(b.x + by / 2, b.y + 300);
+    await page.mouse.move(b.x + by, b.y + 300);
+    await page.mouse.up();
+  };
+  const [left, right] = await widths();
+  expect(Math.abs(left! - right!)).toBeLessThan(3);
+  await drag(-120);
+  const moved = await widths();
+  expect(Math.abs(moved[0]! - (left! - 120))).toBeLessThan(3);
+  expect(Math.abs(moved[0]! + moved[1]! - left! - right!)).toBeLessThan(3);
+  await page.reload();
+  await expect.poll(widths).toEqual(moved);
+  await drag(-2000);
+  expect((await widths())[0]).toBe(288);
+  await bar.press("ArrowRight");
+  expect((await widths())[0]).toBe(320);
+  // Fermer un panneau ne laisse pas de vide.
+  await page.locator("main > section").last().getByRole("button", { name: "Fermer le panneau" }).click();
+  const alone = await widths();
+  expect(alone).toHaveLength(1);
+  expect(Math.abs(alone[0]! - left! - right!)).toBeLessThan(3);
+  await page.goBack();
+  await expect(page.locator("main > section")).toHaveCount(2);
+  const b = (await bar.boundingBox())!;
+  await page.mouse.dblclick(b.x, b.y + 300);
+  expect(Math.abs((await widths())[0]! - left!)).toBeLessThan(3);
+});
+
 test("barre du haut : système et répartition du stockage", async ({ page, deck }, info) => {
   await scan(page, deck);
   await page.getByRole("button", { name: "Stockage" }).click();

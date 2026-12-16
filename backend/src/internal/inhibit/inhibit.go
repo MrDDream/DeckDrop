@@ -4,7 +4,9 @@ package inhibit
 import (
 	"bytes"
 	"io"
+	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +15,8 @@ import (
 const (
 	linger = 30 * time.Second // évite de relâcher entre deux fichiers
 	settle = 700 * time.Millisecond
+	// Après un refus : la session du Deck peut s'ouvrir après le démarrage du plugin.
+	retry = time.Minute
 )
 
 type State string
@@ -24,7 +28,7 @@ const (
 )
 
 type Inhibitor struct {
-	command []string
+	commands [][]string // essayées dans l'ordre
 
 	mu     sync.Mutex
 	users  int
@@ -32,14 +36,19 @@ type Inhibitor struct {
 	timer  *time.Timer
 	state  State
 	detail string
+	denied time.Time
 }
 
 func New() *Inhibitor {
 	// cat se termine dès que son entrée se ferme : aucun verrou ne survit à DeckDrop.
-	return &Inhibitor{state: Idle, command: []string{
+	lock := []string{
 		"systemd-inhibit", "--what=sleep:idle", "--mode=block",
 		"--who=DeckDrop", "--why=Transfert de fichiers en cours", "cat",
-	}}
+	}
+	// Decky lance les plugins hors de la session du Deck, et SteamOS n'accorde ce verrou
+	// qu'à elle : la demande passe donc par le gestionnaire de services de l'utilisateur.
+	session := []string{"systemd-run", "--user", "--pipe", "--quiet", "--wait", "--collect"}
+	return &Inhibitor{state: Idle, commands: [][]string{append(session, lock...), lock}}
 }
 
 // Hold garde le Deck éveillé jusqu'à l'appel de la fonction renvoyée.
@@ -51,8 +60,8 @@ func (i *Inhibitor) Hold() (release func()) {
 		i.timer.Stop()
 		i.timer = nil
 	}
-	if i.stdin == nil && i.state != Denied {
-		i.start()
+	if i.stdin == nil && (i.state != Denied || time.Since(i.denied) > retry) {
+		i.start(0)
 	}
 	return sync.OnceFunc(i.release)
 }
@@ -75,9 +84,13 @@ func (i *Inhibitor) release() {
 	i.timer = t
 }
 
-// start suppose le verrou détenu.
-func (i *Inhibitor) start() {
-	cmd := exec.Command(i.command[0], i.command[1:]...)
+// start essaie la commande n, puis les suivantes si elle est refusée. Le verrou est détenu.
+func (i *Inhibitor) start(n int) {
+	command := i.commands[n]
+	cmd := exec.Command(command[0], command[1:]...)
+	if os.Getenv("XDG_RUNTIME_DIR") == "" {
+		cmd.Env = append(os.Environ(), "XDG_RUNTIME_DIR=/run/user/"+strconv.Itoa(os.Getuid()))
+	}
 	var output bytes.Buffer
 	cmd.Stdout, cmd.Stderr = io.Discard, &output
 	stdin, err := cmd.StdinPipe()
@@ -85,7 +98,7 @@ func (i *Inhibitor) start() {
 		err = cmd.Start()
 	}
 	if err != nil {
-		i.state, i.detail = Denied, err.Error()
+		i.refused(n, err.Error())
 		return
 	}
 	i.stdin, i.state, i.detail = stdin, Active, ""
@@ -100,9 +113,17 @@ func (i *Inhibitor) start() {
 		i.stdin, i.state = nil, Idle
 		// Une fin immédiate signifie que SteamOS a refusé : inutile d'insister.
 		if err != nil && time.Since(started) < settle*10 {
-			i.state, i.detail = Denied, strings.TrimSpace(output.String())
+			i.refused(n, strings.TrimSpace(output.String()))
 		}
 	}()
+}
+
+func (i *Inhibitor) refused(n int, detail string) {
+	if n+1 < len(i.commands) {
+		i.start(n + 1)
+		return
+	}
+	i.state, i.detail, i.denied = Denied, detail, time.Now()
 }
 
 func (i *Inhibitor) stop() {
@@ -133,6 +154,7 @@ func (i *Inhibitor) Test() (State, string) {
 	i.mu.Unlock()
 	release := i.Hold()
 	defer release()
-	time.Sleep(settle)
+	// Chaque commande a le temps d'être refusée.
+	time.Sleep(settle * time.Duration(len(i.commands)))
 	return i.Status()
 }

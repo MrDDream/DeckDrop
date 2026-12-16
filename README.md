@@ -17,16 +17,16 @@ DeckDrop is a [Decky Loader](https://decky.xyz) plugin. Switch it on, scan the Q
 ## What it does
 
 **Copies that finish**
-- Interrupted copies resume where they stopped, including after a Wi-Fi drop or a restart of the Deck ([details by server](#servers))
+- Interrupted copies resume where they stopped, including after a Wi-Fi drop, or once you switch DeckDrop back on after a restart of the Deck ([details by server](#servers))
 - Pause, resume, and retry only the files that failed
 - Nothing is overwritten without your say: keep both, replace or skip
 - Small files are sent in groups, which makes folders full of them much faster
 
 **File management**
-- Up to four panes side by side: your device, the Deck, its SD card, your servers
+- Up to four panes side by side, which you can resize: your device, the Deck, its SD card, your servers
 - Copy, move, rename, create, upload and download, with drag and drop and keyboard shortcuts
 - Trash shared with Desktop Mode, favorites, searchable history, storage by category
-- Steam and non-Steam games with their cover art, and direct access to their folders
+- Steam and non-Steam games with their cover art or as a list, and direct access to their folders
 
 **Opening files**
 - Thumbnails and previews for pictures, videos and sound
@@ -55,6 +55,12 @@ The plugin checks GitHub for a newer version at most every six hours, while its 
 ### Address
 
 The plugin shows an address such as `http://192.168.1.20:8787`. `http://steamdeck.local:8787` also works if your device can find `.local` names; replace `steamdeck` if you renamed your Deck. Don't forget the port.
+
+### Starting and sleeping
+
+DeckDrop doesn't start by itself when the Deck starts: switch it on in its panel. To have it always on, turn on "Start with the Deck" in the plugin's settings (gear icon). Once on, it keeps running in the background, even during a game.
+
+While files are being transferred, DeckDrop asks SteamOS not to go to sleep, including with the power button. The "Test" button in the settings tells you whether SteamOS agrees.
 
 ### Servers
 

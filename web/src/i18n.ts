@@ -51,6 +51,8 @@ const texts = {
   "pane.name": ["Nom", "Name"],
   "pane.grid": ["Afficher en vignettes", "Show as thumbnails"],
   "pane.list": ["Afficher en liste", "Show as a list"],
+  "pane.resize": ["Largeur des panneaux", "Pane width"],
+  "pane.resizeHint": ["Glisse pour changer la largeur, double-clique pour égaliser", "Drag to resize, double-click to even out"],
   "pane.format": ["Format", "Format"],
   "pane.size": ["Taille", "Size"],
   "pane.modified": ["Modifié", "Modified"],

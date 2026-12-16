@@ -1,8 +1,8 @@
 import { addEventListener, callable, definePlugin, removeEventListener, toaster } from "@decky/api";
-import { ConfirmModal, DialogButton, Focusable, ModalRoot, PanelSection, showModal, staticClasses, TextField, Toggle } from "@decky/ui";
+import { ConfirmModal, DialogButton, Focusable, ModalRoot, PanelSection, showModal, TextField, Toggle } from "@decky/ui";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState, type ReactNode } from "react";
-import { FaCheck, FaCog, FaDatabase, FaDownload, FaLanguage, FaLock, FaLockOpen, FaNetworkWired, FaQrcode } from "react-icons/fa";
+import { FaCheck, FaCog, FaDatabase, FaDownload, FaLanguage, FaLock, FaLockOpen, FaMoon, FaNetworkWired, FaPowerOff, FaQrcode } from "react-icons/fa";
 import { Glyph, Logo } from "./logo";
 import { createStore } from "./store";
 import { answer, changeLang, lang, texts, useTexts, type Lang } from "./texts";
@@ -21,6 +21,7 @@ type Status = {
   awake: "idle" | "active" | "denied";
   awake_detail: string;
   in_browser: boolean;
+  autostart: boolean;
   update: { version: string; url: string; hash: string } | null;
 };
 
@@ -67,7 +68,7 @@ function useServer() {
 function Title() {
   const text = useTexts();
   return (
-    <Focusable className={staticClasses.Title} style={{ display: "flex", flex: 1, minWidth: 0, alignItems: "center", justifyContent: "space-between", padding: 0, boxShadow: "none" }}>
+    <Focusable style={{ display: "flex", flex: 1, minWidth: 0, alignItems: "center", justifyContent: "space-between" }}>
       <div>DeckDrop</div>
       <style>{gear}</style>
       <DialogButton className="deckdrop-gear" aria-label={text.settings} onClick={() => showModal(<SettingsModal />)}>
@@ -103,8 +104,8 @@ function SettingsModal({ closeModal }: { closeModal?: () => void }) {
     <ModalRoot closeModal={closeModal} onCancel={closeModal}>
       <Rounded />
       <style>{style}</style>
-      <div className={staticClasses.Title}>{text.settings}</div>
-      <div className="deckdrop">
+      <div style={heading}>{text.settings}</div>
+      <div className="deckdrop settings">
         <div className="card">
           <Heading icon={<FaLanguage />} label={text.lang} help={text.langHelp} />
           <Focusable className="pills" flow-children="horizontal">
@@ -115,6 +116,16 @@ function SettingsModal({ closeModal }: { closeModal?: () => void }) {
         </div>
         {status && (
           <>
+            <div className="card">
+              <div className="line">
+                <div className="badge"><FaPowerOff /></div>
+                <div className="grow">
+                  <div className="label">{text.autostart}</div>
+                  <div className="soft">{status.autostart ? text.autostartOn : text.autostartOff}</div>
+                </div>
+                <Toggle value={status.autostart} disabled={busy} onChange={(autostart) => void run("set_autostart", { autostart })} />
+              </div>
+            </div>
             <div className="card">
               <Heading icon={<FaDatabase />} label={text.storage} help={text.storageWhat} />
               <Focusable className="pills" flow-children="horizontal">
@@ -138,14 +149,25 @@ function SettingsModal({ closeModal }: { closeModal?: () => void }) {
                 </Pill>
               </Focusable>
             </div>
-            <Pill disabled={busy} onClick={testAwake}>{text.awake}</Pill>
-            {awake && <div className="soft center">{awake}</div>}
+            <div className="card">
+              <div className="line">
+                <div className="badge"><FaMoon /></div>
+                <div className="grow">
+                  <div className="label">{text.awake}</div>
+                  <div className="soft" role="status">{awake ?? text.awakeHelp}</div>
+                </div>
+                <div className="small"><Pill disabled={busy} onClick={testAwake}>{text.test}</Pill></div>
+              </div>
+            </div>
           </>
         )}
       </div>
     </ModalRoot>
   );
 }
+
+// Le titre du menu de Steam (staticClasses.Title) porte une bande floue, visible hors de ce menu.
+const heading = { color: "#fff", fontSize: 22, fontWeight: 700, lineHeight: 1.3 };
 
 const Heading = ({ icon, label, help }: { icon: ReactNode; label: string; help: string }) => (
   <div className="line">
@@ -296,10 +318,13 @@ const gear = `
 // « gpfocus » est la classe que Steam ajoute à l'élément visé par la manette.
 const style = `
 .deckdrop { display: flex; flex-direction: column; gap: 12px; margin: 4px 0 8px; }
+.deckdrop.settings { max-height: calc(100vh - 200px); margin: 14px 0 0; border-radius: 22px; overflow-y: auto; }
+.deckdrop.settings > * { flex: none; }
 .deckdrop .card { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 22px; background: rgba(255,255,255,.06); }
 .deckdrop .hero.on { background: rgba(255,255,255,.1); }
 .deckdrop .update { background: rgba(255,255,255,.1); }
 .deckdrop .line { display: flex; align-items: center; gap: 12px; }
+.deckdrop .small { flex: none; width: 92px; }
 .deckdrop .grow { flex: 1; min-width: 0; }
 .deckdrop .name { font-size: 18px; font-weight: 700; color: #fff; line-height: 1.2; }
 .deckdrop .label { font-size: 14px; font-weight: 600; color: #fff; }
@@ -328,7 +353,7 @@ function QrModal({ url, once, closeModal }: { url: string; once: boolean; closeM
     <ModalRoot closeModal={closeModal} onCancel={closeModal}>
       <Rounded />
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 12 }}>
-        <div className={staticClasses.Title}>{text.qrTitle}</div>
+        <div style={heading}>{text.qrTitle}</div>
         <div style={{ background: "#fff", borderRadius: 24, padding: 10, lineHeight: 0 }}>
           <QRCodeSVG value={url} size={260} marginSize={3} level="M" />
         </div>

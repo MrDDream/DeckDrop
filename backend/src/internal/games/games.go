@@ -27,11 +27,13 @@ type Game struct {
 	Played  time.Time `json:"played"`
 	Cover   bool      `json:"cover"`
 	Wide    bool      `json:"wide"` // jaquette horizontale, faute de mieux
+	Icon    bool      `json:"icon"` // petite image carrée
 	Folders []Folder  `json:"folders"`
 	// La taille d'un jeu non Steam arrive après un premier calcul.
 	Measuring bool `json:"measuring,omitempty"`
 
 	cover string
+	icon  string
 	dir   string // dossier à mesurer
 }
 
@@ -39,14 +41,14 @@ type Library struct {
 	files *files.Files
 
 	mu     sync.Mutex
-	covers map[string]string
+	images map[string]string // par « cover/<jeu> » ou « icon/<jeu> »
 
 	sizes     map[string]measured
 	measuring bool
 }
 
 func New(f *files.Files) *Library {
-	return &Library{files: f, covers: map[string]string{}, sizes: map[string]measured{}}
+	return &Library{files: f, images: map[string]string{}, sizes: map[string]measured{}}
 }
 
 func utoa(v uint32) string { return strconv.FormatUint(uint64(v), 10) }
@@ -125,6 +127,7 @@ func (l *Library) List() []Game {
 				l.folder(&g, "screenshots", filepath.Join(u, "760/remote", id, "screenshots"))
 			}
 			l.setCover(&g, root, users, id)
+			l.setIcon(&g, root, users, id, "")
 			out = append(out, g)
 		}
 	}
@@ -136,14 +139,12 @@ func (l *Library) List() []Game {
 		}
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
-	covers := map[string]string{}
+	images := map[string]string{}
 	for _, g := range out {
-		if g.cover != "" {
-			covers[g.ID] = g.cover
-		}
+		images["cover/"+g.ID], images["icon/"+g.ID] = g.cover, g.icon
 	}
 	l.mu.Lock()
-	l.covers = covers
+	l.images = images
 	l.mu.Unlock()
 	return out
 }
@@ -188,6 +189,7 @@ func (l *Library) shortcuts(root string, users []string, seen map[string]bool) [
 			g.dir, g.Size = l.weigh(exe, arguments+" "+v["launchoptions"], install)
 			l.prefix(&g, filepath.Join(root, "steamapps"), id)
 			l.setCover(&g, root, []string{u}, id)
+			l.setIcon(&g, root, []string{u}, id, strings.Trim(v["icon"], `"`))
 			out = append(out, g)
 		}
 	}
@@ -224,6 +226,32 @@ func (l *Library) setCover(g *Game, root string, users []string, id string) {
 	for _, name := range []string{"library_header.*", "header.*"} {
 		patterns = append(patterns, filepath.Join(cache, id+"_"+name), filepath.Join(cache, id, name), filepath.Join(cache, id, "*", name))
 	}
+	found, i := l.firstImage(patterns)
+	g.cover, g.Cover, g.Wide = found, found != "", i >= tall
+}
+
+// setIcon cherche la petite image carrée du jeu. chosen est celle d'un raccourci non Steam.
+func (l *Library) setIcon(g *Game, root string, users []string, id, chosen string) {
+	var patterns []string
+	for _, u := range users {
+		patterns = append(patterns, filepath.Join(u, "config/grid", id+"_icon.*"))
+	}
+	cache := filepath.Join(root, "appcache/librarycache")
+	// Steam nomme l'icône d'après son empreinte ; les anciennes versions, d'après le jeu.
+	patterns = append(patterns, filepath.Join(cache, id, strings.Repeat("[0-9a-f]", 40)+".*"), filepath.Join(cache, id+"_icon.*"))
+	g.icon, _ = l.firstImage(patterns)
+	if g.icon == "" && filepath.IsAbs(chosen) && imageType(chosen) != "" {
+		if real, err := l.files.Resolve(chosen); err == nil {
+			if info, err := os.Stat(real); err == nil && info.Mode().IsRegular() {
+				g.icon = real
+			}
+		}
+	}
+	g.Icon = g.icon != ""
+}
+
+// firstImage renvoie la première image trouvée et le rang de son motif.
+func (l *Library) firstImage(patterns []string) (string, int) {
 	for i, p := range patterns {
 		found, _ := filepath.Glob(p)
 		for _, f := range found {
@@ -231,26 +259,26 @@ func (l *Library) setCover(g *Game, root string, users []string, id string) {
 				continue
 			}
 			if real, err := l.files.Resolve(f); err == nil {
-				g.cover, g.Cover, g.Wide = real, true, i >= tall
-				return
+				return real, i
 			}
 		}
 	}
+	return "", 0
 }
 
 func imageType(path string) string {
-	return map[string]string{".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}[strings.ToLower(filepath.Ext(path))]
+	return map[string]string{".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".ico": "image/x-icon"}[strings.ToLower(filepath.Ext(path))]
 }
 
-// Cover renvoie le fichier et le type de la jaquette d'un jeu.
-func (l *Library) Cover(id string) (path, kind string) {
+// Image renvoie le fichier et le type d'une image d'un jeu : « cover » ou « icon ».
+func (l *Library) Image(which, id string) (path, kind string) {
 	l.mu.Lock()
-	path, known := l.covers[id], len(l.covers) > 0
+	path, known := l.images[which+"/"+id], len(l.images) > 0
 	l.mu.Unlock()
 	if !known {
 		l.List()
 		l.mu.Lock()
-		path = l.covers[id]
+		path = l.images[which+"/"+id]
 		l.mu.Unlock()
 	}
 	return path, imageType(path)

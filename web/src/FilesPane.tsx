@@ -13,7 +13,7 @@ import { addLocal, diskAccess, insideDisk, isDisk, readDrop, unlock, useDisks } 
 import { formatOf, isArchive, mediaKind } from "./media";
 import { DropHint, PaneFrame } from "./PaneFrame";
 import { PathBar, readFolder } from "./PathBar";
-import { DECK, LOCAL, navigate, type Pane, showGrid } from "./panes";
+import { DECK, LOCAL, navigate, type Pane, setLook } from "./panes";
 import { language, useSettings } from "./settings";
 import { Thumb } from "./Thumb";
 import { below, Button, IconButton, Message, notifyError, openMenu } from "./ui";
@@ -193,7 +193,7 @@ export function FilesPane({ pane }: { pane: Pane }) {
       tools={
         <>
           {(!local || disk) && <IconButton label={t("pane.refresh")} icon={RefreshCw} iconClass={listing.isFetching ? "animate-spin" : ""} onClick={() => void listing.refetch()} />}
-          {entries.length > 0 && <IconButton label={t(grid ? "pane.list" : "pane.grid")} icon={grid ? List : LayoutGrid} onClick={() => showGrid(pane.id, !grid)} />}
+          {entries.length > 0 && <IconButton label={t(grid ? "pane.list" : "pane.grid")} icon={grid ? List : LayoutGrid} onClick={() => setLook(pane.id, { grid: !grid })} />}
           <IconButton label={t("pane.new")} icon={Plus} aria-haspopup="menu" onClick={(e) => showFolderMenu(below(e))} className="bg-fill text-white! hover:bg-fill! hover:brightness-110" />
         </>
       }

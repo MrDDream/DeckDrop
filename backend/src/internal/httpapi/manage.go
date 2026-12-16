@@ -290,21 +290,23 @@ func (a *API) remoteDelete(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) gameList(w http.ResponseWriter, _ *http.Request) { reply(w, a.Games.List()) }
 
-func (a *API) gameCover(w http.ResponseWriter, r *http.Request) {
-	file, kind := a.Games.Cover(r.PathValue("id"))
-	if file == "" {
-		http.NotFound(w, r)
-		return
+func (a *API) gameImage(which string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		file, kind := a.Games.Image(which, r.PathValue("id"))
+		if file == "" {
+			http.NotFound(w, r)
+			return
+		}
+		f, info, err := a.Files.OpenFile(file)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer f.Close()
+		w.Header().Set("Content-Type", kind)
+		w.Header().Set("Cache-Control", "private, max-age=3600")
+		http.ServeContent(w, r, "", info.ModTime(), f)
 	}
-	f, info, err := a.Files.OpenFile(file)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer f.Close()
-	w.Header().Set("Content-Type", kind)
-	w.Header().Set("Cache-Control", "private, max-age=3600")
-	http.ServeContent(w, r, "", info.ModTime(), f)
 }
 
 func attachment(w http.ResponseWriter, name string) {

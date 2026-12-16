@@ -48,6 +48,8 @@ class PluginTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_commandes(self):
         status = await self.plugin.call("set_port", {"port": 18790})
+        self.assertFalse(status["enabled"] or status["running"], "ne démarre pas tout seul")
+        status = await self.plugin.call("set_enabled", {"enabled": True})
         self.assertTrue(status["running"], status["error"])
         self.assertEqual(self.events[0][0], "ready")
         with self.assertRaisesRegex(RuntimeError, "port"):

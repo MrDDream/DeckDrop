@@ -5,7 +5,7 @@ let setModal: (m: ReactElement<any>) => void = () => {};
 let addToast: (t: { title: ReactNode; body: ReactNode }) => void = () => {};
 export const toast = (t: { title: ReactNode; body: ReactNode }) => addToast(t);
 export const showModal = (m: ReactElement<any>) => setModal(m);
-export const staticClasses = { Title: "title" };
+export const staticClasses = { Title: "title steam-title" };
 
 export function Overlays() {
   const [modals, set] = useState<{ id: number; view: ReactElement<any> }[]>([]);

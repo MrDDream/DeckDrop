@@ -2,8 +2,12 @@ import { createStore, readStorage, writeStorage } from "./store";
 
 /** Emplacement affiché par un panneau. Un chemin vide désigne le dossier de départ. */
 export type Loc = { kind: "local"; path: string } | { kind: "files"; src: string; path: string } | { kind: "games" } | { kind: "favorites" } | { kind: "trash" };
-/** Les vignettes sont choisies panneau par panneau ; sans choix, une liste. */
-export type Pane = { id: number; loc: Loc; grid?: boolean };
+/**
+ * Présentation choisie panneau par panneau. Sans choix, les fichiers sont en liste (`grid`)
+ * et les jeux en jaquettes (`list`). `size` est une part de la largeur, 1 par défaut.
+ */
+type Look = { grid?: boolean; list?: boolean; size?: number };
+export type Pane = { id: number; loc: Loc } & Look;
 export type Layout = { panes: Pane[]; active: number };
 
 export const DECK = "deck";
@@ -45,8 +49,8 @@ function commit(next: Layout, trace: boolean) {
 addEventListener("popstate", (e) => {
   if (valid(e.state)) {
     // Retour change de dossier, pas de présentation.
-    const now = new Map(layout().panes.map((p) => [p.id, p.grid]));
-    const next = { ...e.state, panes: e.state.panes.map((p) => (now.has(p.id) ? { ...p, grid: now.get(p.id) } : p)) };
+    const now = new Map(layout().panes.map(({ id, grid, list, size }) => [id, { grid, list, size }]));
+    const next = { ...e.state, panes: e.state.panes.map((p) => ({ ...p, ...now.get(p.id) })) };
     store.set(next);
     writeStorage("panneaux", next);
   }
@@ -64,8 +68,19 @@ export function navigate(id: number, loc: Loc) {
   commit({ panes: panes.map((p) => (p.id === id ? { ...p, loc } : p)), active: id }, true);
 }
 
-export const showGrid = (id: number, grid: boolean) =>
-  commit({ ...layout(), panes: layout().panes.map((p) => (p.id === id ? { ...p, grid } : p)) }, false);
+export const setLook = (id: number, look: Look) =>
+  commit({ ...layout(), panes: layout().panes.map((p) => (p.id === id ? { ...p, ...look } : p)) }, false);
+
+/** Largeurs des panneaux, dans l'ordre. Sans valeur, ils redeviennent égaux. */
+export const setSizes = (sizes?: number[]) =>
+  commit({ ...layout(), panes: layout().panes.map((p, i) => ({ ...p, size: sizes?.[i] })) }, false);
+
+/** Parts ramenées à une moyenne de 1 : fermer un panneau ne laisse pas de vide. */
+export function shares(panes: Pane[]) {
+  const sizes = panes.map((p) => (p.size! > 0 ? p.size! : 1));
+  const total = sizes.reduce((a, b) => a + b, 0);
+  return sizes.map((s) => (s * panes.length) / total);
+}
 
 /** Ouvre depuis le menu latéral, sans chasser le panneau « Poste ». */
 export function openFromMenu(loc: Loc) {

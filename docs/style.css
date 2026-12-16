@@ -68,10 +68,6 @@ section { padding: clamp(72px, 10vw, 128px) 0 0; }
 .panel { aspect-ratio: 450 / 785; overflow: hidden; border-radius: 24px; border: 1px solid var(--line); }
 .panel img { width: 426.67%; max-width: none; margin-left: -326.67%; }
 
-/* Le même, vu du dessus */
-.drawing img { width: min(860px, 100%); margin-inline: auto; opacity: 0.85; }
-.drawing + .open { padding-top: clamp(28px, 4vw, 56px); }
-
 /* Une copie interrompue trois fois */
 .run { margin: 0 0 44px; padding: clamp(24px, 4vw, 44px); border-radius: 28px; background: var(--panel); }
 .run .track { position: relative; height: 14px; margin: 62px 0 58px; border-radius: 99px; background: var(--raised); }

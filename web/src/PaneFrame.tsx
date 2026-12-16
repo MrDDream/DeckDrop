@@ -1,9 +1,9 @@
 import { ChevronDown, Cloud, Gamepad2, Laptop, Plus, Search, Server, Star, Trash2, X, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { sourceName } from "./actions";
 import { remotes } from "./client";
 import { t } from "./i18n";
-import { activate, closePane, DECK, LOCAL, navigate, sameLoc, useLayout, type Loc, type Pane } from "./panes";
+import { activate, closePane, DECK, LOCAL, navigate, sameLoc, shares, useLayout, type Loc, type Pane } from "./panes";
 import { addRemote } from "./Sidebar";
 import { below, IconButton, openMenu, type MenuItem } from "./ui";
 
@@ -57,7 +57,8 @@ export function PaneFrame({ pane, tools, subheader, filter, setFilter, children 
       data-pane={pane.loc.kind === "files" ? pane.loc.src : pane.loc.kind}
       onPointerDownCapture={() => activate(pane.id)}
       onFocusCapture={() => activate(pane.id)}
-      className={`@container relative flex min-w-0 flex-1 flex-col overflow-hidden bg-panel md:min-w-72 md:border-line md:not-first:border-l ${current ? "md:shadow-[inset_0_2px_0_var(--accent)]" : "max-md:hidden"}`}
+      style={{ "--share": shares(panes)[panes.indexOf(pane)] } as CSSProperties}
+      className={`@container relative flex min-w-0 flex-1 flex-col overflow-hidden bg-panel md:min-w-72 md:grow-(--share) md:border-line md:not-first:border-l ${current ? "md:shadow-[inset_0_2px_0_var(--accent)]" : "max-md:hidden"}`}
     >
       <header className="flex items-center gap-0.5 px-2 pt-2">
         <button

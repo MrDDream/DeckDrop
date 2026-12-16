@@ -100,6 +100,9 @@ function zip(files) {
   return Buffer.concat([...parts, directory, Buffer.from("PK\x05\x06"), end]);
 }
 
+// Petite icône : un disque clair sur fond uni.
+const icon = (hue) => cover(hue, 64, 64);
+
 // Titres fictifs : [identifiant, nom, taille en Go, teinte ou rien pour une vignette automatique].
 const games = [
   [9100010, say("Les Brumes d'Orval", "Mists of Orval"), 62, 265], [9100020, say("Turbo Comète", "Turbo Comet"), 18, 12], [9100030, say("Petit Potager", "Little Garden"), 2.4, 95],
@@ -118,6 +121,8 @@ games.forEach(([id, name, size, hue], i) => {
   gameFiles[`${lib}/common/${dir}/data/textures.pak`] = Math.min(size * 1024, 900) * MB;
   gameFiles[`${steam}/compatdata/${id}/pfx/drive_c/users/steamuser/Documents/sauvegarde.sav`] = 40_000;
   if (hue !== undefined) gameFiles[`${steam}/../appcache/librarycache/${id}/library_600x900.png`.replace("/steamapps/..", "")] = cover(hue);
+  // L'icône carrée porte le nom de son empreinte, comme dans Steam.
+  if (i !== 2) gameFiles[`${steam}/../appcache/librarycache/${id}/${String(id).padStart(40, "0")}.png`.replace("/steamapps/..", "")] = icon(hue ?? 210);
 });
 
 // Jeux non Steam : leur taille n'est annoncée nulle part, DeckDrop la mesure.

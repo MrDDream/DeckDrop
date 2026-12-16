@@ -25,6 +25,10 @@ type Data struct {
 	Port        int  `json:"port"`
 	Enabled     bool `json:"enabled"`
 	AuthEnabled bool `json:"auth_enabled"`
+	// Autostart rend DeckDrop accessible dès l'allumage du Deck.
+	Autostart bool `json:"autostart,omitempty"`
+	// Boot reconnaît un nouvel allumage d'une simple relance du plugin.
+	Boot string `json:"boot,omitempty"`
 	// InBrowser laisse chaque navigateur garder ses favoris, réglages et serveurs.
 	InBrowser    bool      `json:"in_browser,omitempty"`
 	PasswordSalt []byte    `json:"password_salt,omitempty"`
@@ -46,7 +50,7 @@ func Open(dir string) (*Store, error) {
 	}
 	s := &Store{
 		path: filepath.Join(dir, "deckdrop.json"),
-		data: Data{Port: DefaultPort, Enabled: true, AuthEnabled: true},
+		data: Data{Port: DefaultPort, AuthEnabled: true},
 	}
 	raw, err := os.ReadFile(s.path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -83,6 +87,21 @@ func (s *Store) Update(change func(*Data)) error {
 	}
 	s.data = next
 	return nil
+}
+
+// Booted applique le choix de démarrage si le Deck vient d'être allumé. Une relance du
+// plugin, une mise à jour par exemple, garde l'état en cours.
+func (s *Store) Booted(id string) error {
+	d := s.Get()
+	if id == "" || d.Boot == id {
+		return nil
+	}
+	return s.Update(func(d *Data) {
+		if d.Boot != "" {
+			d.Enabled = d.Autostart
+		}
+		d.Boot = id
+	})
 }
 
 func (d Data) clone() Data {

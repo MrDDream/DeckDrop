@@ -17,16 +17,16 @@ DeckDrop est un plugin [Decky Loader](https://decky.xyz). Active-le, scanne le Q
 ## Fonctions
 
 **Des copies qui vont au bout**
-- Une copie interrompue reprend au même endroit, même après une coupure du Wi-Fi ou un redémarrage du Deck ([détail par serveur](#serveurs))
+- Une copie interrompue reprend au même endroit, même après une coupure du Wi-Fi, ou dès que tu rallumes DeckDrop après un redémarrage du Deck ([détail par serveur](#serveurs))
 - Pause, reprise, et nouvel essai des seuls fichiers en échec
 - Rien n'est écrasé sans ton accord : garder les deux, remplacer ou ignorer
 - Les petits fichiers partent en groupe, ce qui accélère beaucoup les dossiers qui en sont remplis
 
 **Gestion des fichiers**
-- Jusqu'à quatre panneaux côte à côte : ton appareil, le Deck, sa carte SD, tes serveurs
+- Jusqu'à quatre panneaux côte à côte, à la largeur de ton choix : ton appareil, le Deck, sa carte SD, tes serveurs
 - Copier, déplacer, renommer, créer, envoyer et télécharger, avec glisser-déposer et raccourcis clavier
 - Corbeille partagée avec le mode Bureau, favoris, historique avec recherche, stockage par catégorie
-- Jeux Steam et non Steam avec leurs jaquettes, et accès direct à leurs dossiers
+- Jeux Steam et non Steam avec leurs jaquettes ou en liste, et accès direct à leurs dossiers
 
 **Ouverture des fichiers**
 - Vignettes et aperçus des images, vidéos et sons
@@ -55,6 +55,12 @@ Le plugin demande à GitHub si une version plus récente existe, au plus toutes 
 ### Adresse
 
 Le plugin affiche une adresse du type `http://192.168.1.20:8787`. `http://steamdeck.local:8787` marche aussi si ton appareil sait trouver les noms en `.local` ; remplace `steamdeck` si tu as renommé ton Deck. N'oublie pas le port.
+
+### Démarrage et veille
+
+DeckDrop ne démarre pas tout seul avec le Deck : active-le dans son panneau. Pour qu'il soit toujours allumé, active « Démarrer avec le Deck » dans les paramètres du plugin (roue dentée). Une fois allumé, il reste actif en arrière-plan, même pendant un jeu.
+
+Pendant un transfert, DeckDrop demande à SteamOS de ne pas se mettre en veille, même avec le bouton d'alimentation. Le bouton « Tester », dans les paramètres, indique si SteamOS accepte.
 
 ### Serveurs
 

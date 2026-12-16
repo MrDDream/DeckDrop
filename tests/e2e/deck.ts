@@ -35,6 +35,7 @@ export class Deck {
     writeFileSync(join(steam, "steamapps/appmanifest_1493710.acf"), '"AppState" { "appid" "1493710" "name" "Proton Experimental" "installdir" "Proton" }');
     writeFileSync(join(steam, "steamapps/common/Jeu Test/jeu.exe"), "MZ");
     writeFileSync(join(steam, "appcache/librarycache/4242/abcdef/library_600x900.jpg"), readFileSync(new URL("../../web/public/icon-192.png", import.meta.url)));
+    writeFileSync(join(steam, `appcache/librarycache/4242/${"ab".repeat(20)}.jpg`), readFileSync(new URL("../../web/public/icon-192.png", import.meta.url)));
     writeFileSync(
       join(steam, "userdata/77/config/shortcuts.vdf"),
       Buffer.concat([
@@ -65,7 +66,8 @@ export class Deck {
       });
     });
     await ready;
-    const status = await this.call("set_port", { port: this.port });
+    await this.call("set_port", { port: this.port });
+    const status = await this.call("set_enabled", { enabled: true });
     expect(status.running, status.error).toBe(true);
     return status;
   }
