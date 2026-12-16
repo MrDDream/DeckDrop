@@ -39,7 +39,7 @@ Déjà là : panneaux côte à côte, transferts avec pause et reprise, corbeill
 - Ne jamais écraser un fichier sans accord explicite, sur le Deck comme sur le disque du poste (`web/src/diskjobs.ts`) ; écrire dans un fichier partiel puis renommer
 - Une suppression interrompue ne reprend jamais seule après un redémarrage
 - Le dossier des réglages n'est jamais accessible par l'API, et les mots de passe des serveurs ne sont jamais renvoyés en clair. Si l'option du plugin laisse favoris, réglages et serveurs au navigateur, il ne garde les serveurs que scellés (`internal/remote/seal.go`)
-- Mise à jour : `internal/update` compare avec la dernière version GitHub, Decky l'installe. Le ZIP joint doit s'appeler `DeckDrop-vX.Y.Z.zip`
+- Mise à jour : `internal/update` compare avec la dernière version GitHub, Decky l'installe. Le ZIP joint doit s'appeler `DeckDrop-vX.Y.Z.zip`. À chaque version, changer aussi son URL dans les deux README
 - Refuser un dossier protégé avant de commencer un travail, pas élément par élément
 - Tout texte visible existe en français et en anglais (`web/src/i18n.ts`, `src/texts.ts`). Le serveur Go répond en français : ajouter la traduction de ses messages dans ces deux fichiers
 - Panneau du plugin : le style de Steam l'emporte sur celui des boutons, d'où les `!important` de `src/index.tsx` ; `web/demo/demo.css` imite ces règles

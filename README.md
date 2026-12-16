@@ -46,7 +46,13 @@ The interface comes in English and French, dark and light, for computers and pho
 3. In the developer section, install the DeckDrop ZIP from its file or URL.
 4. Open DeckDrop in the quick access menu, then choose "Open with a QR code".
 
-The ZIP is on the [releases page](https://github.com/MrDDream/DeckDrop/releases/latest). You can also [build it yourself](#development).
+URL to paste in step 3, for version 0.1.2:
+
+```
+https://github.com/MrDDream/DeckDrop/releases/download/v0.1.2/DeckDrop-v0.1.2.zip
+```
+
+The ZIP is also on the [releases page](https://github.com/MrDDream/DeckDrop/releases/latest). You can also [build it yourself](#development).
 
 The plugin checks GitHub for a newer version at most every six hours, while its panel is open. Updates go through Decky, which asks you to confirm.
 
