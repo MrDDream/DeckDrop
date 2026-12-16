@@ -14,9 +14,6 @@
 
 DeckDrop est un plugin [Decky Loader](https://decky.xyz). Active-le, scanne le QR code, puis déplace tes fichiers entre ton ordinateur, ton téléphone, ton Deck et tes serveurs. Sans câble, sans SSH, sans rien installer sur l'autre appareil.
 
-> [!WARNING]
-> **Version d'essai.** DeckDrop a été testé sur ordinateur avec un Steam Deck simulé, pas encore sur un vrai. Garde une copie de ce qui compte pour toi.
-
 ## Fonctions
 
 **Des copies qui vont au bout**
@@ -49,7 +46,7 @@ L'interface existe en français et en anglais, en sombre et en clair, pour ordin
 3. Dans la section développeur, installe le ZIP de DeckDrop depuis le fichier ou son URL.
 4. Ouvre DeckDrop dans le menu d'accès rapide, puis choisis « Ouvrir avec un QR code ».
 
-Les ZIP sont publiés sur la [page des versions](https://github.com/MrDDream/DeckDrop/releases). Si elle est encore vide, [construis le ZIP toi-même](#développement).
+Le ZIP est sur la [page des versions](https://github.com/MrDDream/DeckDrop/releases/latest). Tu peux aussi [le construire toi-même](#développement).
 
 Le plugin demande à GitHub si une version plus récente existe, au plus toutes les six heures et quand son panneau est ouvert. La mise à jour passe par Decky, qui demande ta confirmation.
 
