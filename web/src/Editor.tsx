@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { readContent, sourceName, writeContent } from "./actions";
 import { ApiError, errorCode } from "./api";
 import { errorText, t } from "./i18n";
+import { link } from "./link";
 import { language } from "./settings";
 import { decodeText, encodeText, type Decoded } from "./text";
 import { Button, Confirm, IconButton, Message, notify, openDialog } from "./ui";
@@ -237,7 +238,7 @@ export default function Editor({ file, close }: { file: OpenFile; close: () => v
         {problem ? (
           <Message icon={TriangleAlert} title={errorText(problem)}>
             {file.src !== "local" && (
-              <a href={`/api/download?${new URLSearchParams({ src: file.src, path: file.path })}`} download className="mt-4 flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm font-semibold">
+              <a href={link(`download?${new URLSearchParams({ src: file.src, path: file.path })}`)} download className="mt-4 flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm font-semibold">
                 <Download className="size-4" /> {t("menu.download")}
               </a>
             )}

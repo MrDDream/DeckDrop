@@ -6,7 +6,7 @@
 
 **Your Steam Deck's files, in your browser.**
 
-[Website](https://mrddream.github.io/DeckDrop/) · [Install](#install) · [Français](README.fr.md)
+[Website](https://mrddream.github.io/DeckDrop/) · [Try it in your browser](https://mrddream.github.io/DeckDrop/demo/?lang=en) · [Install](#install) · [Français](README.fr.md)
 
 <img src="docs/img/en/hero.webp" alt="DeckDrop on a computer, a handheld console and a phone">
 
@@ -104,6 +104,7 @@ You need Go 1.27, Node, pnpm and Python 3.
 make install
 make zip                  # builds out/DeckDrop-vX.Y.Z.zip
 make test                 # server and plugin tests
+make page                 # public demo in docs/demo, with a made-up Deck in the browser
 make demo LANGUE=en       # simulated Steam Deck (Docker): interface on port 8790, panel on 8791
 make e2e                  # interface tests (run "pnpm exec playwright install chromium" in tests/ first)
 ```

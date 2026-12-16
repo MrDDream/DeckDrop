@@ -1,6 +1,7 @@
 import { File, FileArchive, FileAudio, FileImage, FileText, FileVideo, Folder, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Entry } from "./api";
+import { link } from "./link";
 import { openLocal } from "./local";
 import { isPacked, mediaKind } from "./media";
 import { DECK, LOCAL } from "./panes";
@@ -13,7 +14,7 @@ const kinds: [(name: string) => boolean, LucideIcon, string][] = [
   [(n) => /\.(txt|md|json|ya?ml|ini|cfg|conf|log|sh|xml|vdf|acf)$/i.test(n), FileText, "text-soft"],
 ];
 
-const address = (route: string, src: string, e: Entry) => `/api/${route}?${new URLSearchParams({ src, path: e.path, v: `${e.modified}-${e.size}` })}`;
+const address = (route: string, src: string, e: Entry) => link(`${route}?${new URLSearchParams({ src, path: e.path, v: `${e.modified}-${e.size}` })}`);
 const MAX_LOCAL = 40 << 20;
 
 /** Ce que la vignette doit charger, ou rien si l'icône suffit. */

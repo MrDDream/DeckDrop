@@ -2,6 +2,7 @@ import { api, ApiError, errorCode, type Entry, type Job, type Listing } from "./
 import { client } from "./client";
 import { record } from "./history";
 import { errorText } from "./i18n";
+import { link } from "./link";
 import { deleteLocal, existsLocal, guard, joinPath, listLocal, makeFolder, openLocal, overlaps, writeLocal } from "./local";
 import { createStore } from "./store";
 
@@ -130,7 +131,7 @@ async function open(src: string, entry: Entry, signal: AbortSignal): Promise<{ d
     const file = await openLocal(entry.path);
     return { data: file, size: file.size };
   }
-  const url = `/api/download?${new URLSearchParams({ src, path: entry.path })}`;
+  const url = link(`download?${new URLSearchParams({ src, path: entry.path })}`);
   const first = await insist(() => request(url, 0, signal), signal);
   const size = Number(first.headers.get("Content-Length") ?? entry.size);
   return { data: resumable(url, first, size, signal), size };

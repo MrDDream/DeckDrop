@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { download } from "./actions";
 import { errorCode, type Entry } from "./api";
 import { errorText, formatSize, t } from "./i18n";
+import { link } from "./link";
 import { guard, openLocal } from "./local";
 import { mediaKind } from "./media";
 import { LOCAL } from "./panes";
@@ -44,7 +45,7 @@ const arrow = "size-10! bg-black/60 text-white! hover:bg-fill!";
 
 function Media({ src, entry }: { src: string; entry: Entry }) {
   const kind = mediaKind(entry.name);
-  const [url, setUrl] = useState(src === LOCAL ? undefined : `/api/preview?${new URLSearchParams({ src, path: entry.path })}`);
+  const [url, setUrl] = useState(src === LOCAL ? undefined : link(`preview?${new URLSearchParams({ src, path: entry.path })}`));
   const [ready, setReady] = useState(false);
   const [problem, setProblem] = useState<string>();
   useEffect(() => {

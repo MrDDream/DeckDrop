@@ -1,3 +1,5 @@
+import { link } from "./link";
+
 export type Session = { authorized: boolean; auth: boolean; hostname: string; version: string; storage: "plugin" | "browser" };
 export type Place = { id: "home" | "downloads" | "desktop" | "steam" | "emulation" | "volume" | "root"; name?: string; path: string };
 export type Entry = { name: string; path: string; dir: boolean; link?: boolean; broken?: boolean; size: number; modified: string; mode?: string };
@@ -44,7 +46,7 @@ type Options = { method?: string; json?: unknown; signal?: AbortSignal };
 export async function api<T>(path: string, { method = "GET", json, signal }: Options = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api/${path}`, {
+    response = await fetch(link(path), {
       method,
       signal,
       headers: { "X-DeckDrop": "1", ...(json === undefined ? {} : { "Content-Type": "application/json" }) },
@@ -76,7 +78,7 @@ export function sendBlob<T>(method: "PATCH" | "POST", path: string, data: Blob, 
       signal.removeEventListener("abort", abort);
       action();
     };
-    xhr.open(method, `/api/${path}`);
+    xhr.open(method, link(path));
     xhr.setRequestHeader("X-DeckDrop", "1");
     for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
     xhr.upload.onprogress = (e) => {

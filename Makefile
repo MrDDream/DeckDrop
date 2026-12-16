@@ -1,7 +1,7 @@
 VERSION := $(shell node -p "require('./package.json').version")
 ZIP := out/DeckDrop-v$(VERSION).zip
 
-.PHONY: zip install web backend plugin test test-serveurs e2e demo demo-stop captures clean
+.PHONY: zip install web page backend plugin test test-serveurs e2e demo demo-stop captures clean
 
 # Construit le ZIP à installer depuis Decky.
 zip: web backend plugin
@@ -14,6 +14,10 @@ install:
 
 web:
 	cd web && pnpm run build
+
+# Démo publique : la vraie interface avec un faux Deck, sans serveur.
+page:
+	cd web && pnpm run check && pnpm exec vite build --config vite.page.config.ts
 
 backend: web
 	$(MAKE) -C backend VERSION=$(VERSION)
@@ -31,7 +35,7 @@ test-serveurs:
 	docker compose -f tests/serveurs.yml up -d
 	cd backend/src && DECKDROP_SERVEURS=1 go test -count=1 ./internal/remote
 
-e2e: backend
+e2e: backend page
 	cd tests && pnpm exec playwright test
 
 # Faux Steam Deck dans un conteneur : seuls ses propres fichiers sont visibles.

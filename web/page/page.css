@@ -1,0 +1,2 @@
+/* Le bandeau de la démo prend 2,5 rem en haut ; l'interface garde le reste. */
+#root .h-dvh { height: calc(100dvh - 2.5rem); }

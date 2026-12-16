@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "."; /* la démo publique a une autre racine */
 
 @theme {
   --color-ink: var(--ink);

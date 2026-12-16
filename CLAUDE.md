@@ -9,6 +9,7 @@ Déjà là : panneaux côte à côte, transferts avec pause et reprise, corbeill
 - Réponds et commente en français
 - Ne commite jamais de secrets : ils vont dans .env
 - Commits et publication seulement à la demande
+- Messages de commit en anglais
 
 ## Structure
 
@@ -16,7 +17,7 @@ Déjà là : panneaux côte à côte, transferts avec pause et reprise, corbeill
 - `src/` : panneau Decky (React fourni par Steam, `@decky/ui`)
 - `backend/src/` : serveur Go `deckdropd` ; `internal/vfs` est l'interface commune au Deck (`files`) et aux serveurs (`remote`, via rclone), `internal/jobs` fait les transferts et les garde dans un journal pour les reprendre après un arrêt
 - `web/` : interface web (React, Vite, Tailwind), embarquée dans le binaire Go
-- `docs/` : page du projet (GitHub Pages), en anglais à la racine et en français dans `fr/` ; images faites par `make captures`
+- `docs/` : page du projet (GitHub Pages), en anglais à la racine et en français dans `fr/` ; images faites par `make captures`. `docs/demo/` est construit par `make page` : la vraie interface avec un faux serveur dans la page (`web/page/`)
 - `README.md` en anglais, `README.fr.md` en français : les tenir identiques
 - `tests/` : Playwright contre le vrai binaire, et test de `main.py`
 
@@ -25,6 +26,7 @@ Déjà là : panneaux côte à côte, transferts avec pause et reprise, corbeill
 - `make install`, puis `make zip` : construit `out/DeckDrop-vX.Y.Z.zip`
 - `make test` : tests Go et Python ; `make e2e` : tests d'interface PC et mobile
 - `make test-serveurs` : connexions contre de vrais serveurs Docker (`DECKDROP_SERVEURS=1` active aussi le parcours SFTP de `make e2e`)
+- `make page` : reconstruit la démo publique ; à relancer après un changement de l'interface ou de l'API, et avant une publication
 - `make demo` : faux Steam Deck, interface sur le port 8790 et panneau du plugin sur le port 8791 (`LANGUE=en` pour des fichiers aux noms anglais)
 
 ## Contraintes à respecter

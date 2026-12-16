@@ -4,6 +4,7 @@ import { useState, type MouseEvent } from "react";
 import { baseName, download, favoriteItem } from "./actions";
 import { api, errorCode, type Game } from "./api";
 import { errorText, formatSize, pair, t } from "./i18n";
+import { link } from "./link";
 import { PaneFrame } from "./PaneFrame";
 import { DECK, navigate, openBeside, setLook, type Pane } from "./panes";
 import { below, IconButton, Message, notify, openMenu } from "./ui";
@@ -118,7 +119,7 @@ function Picture({ game, picked, small }: { game: Game; picked?: boolean; small?
   return (
     <span className={`flex items-center justify-center overflow-hidden ${look}`} style={shown === "icon" ? undefined : { background: `linear-gradient(160deg, hsl(${hue} 45% 38%), hsl(${(hue + 50) % 360} 50% 18%))` }}>
       {shown ? (
-        <img key={shown} src={`/api/games/${encodeURIComponent(game.id)}/${shown}`} alt="" loading="lazy" draggable={false} onError={() => setFailed([...failed, shown])} className={`size-full ${shown === "icon" || (game.wide && !small) ? "object-contain" : "object-cover"}`} />
+        <img key={shown} src={link(`games/${encodeURIComponent(game.id)}/${shown}`)} alt="" loading="lazy" draggable={false} onError={() => setFailed([...failed, shown])} className={`size-full ${shown === "icon" || (game.wide && !small) ? "object-contain" : "object-cover"}`} />
       ) : small ? (
         <Gamepad2 className="size-4 text-white" />
       ) : (

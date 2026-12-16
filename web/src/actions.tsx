@@ -8,6 +8,7 @@ import { client, favorites, places, refreshAll, remotes, starFavorite } from "./
 import { startDiskJob } from "./diskjobs";
 import type { OpenFile } from "./Editor";
 import { errorText, formatDate, formatSize, t } from "./i18n";
+import { link } from "./link";
 import {
   addDisk, addLocal, collectLocal, deleteLocal, diskAccess, forgetLocal, guard, insideDisk, isDisk, localSize, makeFolder, openLocal, parentPath, pickFiles, renameLocal, writeLocal,
 } from "./local";
@@ -112,10 +113,10 @@ export function download({ src, entries }: Items) {
   if (!entries.length) return;
   const query = new URLSearchParams({ src });
   for (const e of entries) query.append("path", e.path);
-  const link = document.createElement("a");
-  link.href = `/api/download?${query}`;
-  link.download = "";
-  link.click();
+  const anchor = document.createElement("a");
+  anchor.href = link(`download?${query}`);
+  anchor.download = "";
+  anchor.click();
   notify(t("activity.download"));
 }
 
@@ -240,7 +241,7 @@ function ExtractDialog({ entry, close }: { entry: Entry; close: () => void }) {
   );
 }
 
-const contentUrl = ({ src, path }: Place) => `/api/content?${new URLSearchParams({ src, path })}`;
+const contentUrl = ({ src, path }: Place) => link(`content?${new URLSearchParams({ src, path })}`);
 const localVersion = (f: File) => `${f.lastModified}:${f.size}`;
 
 async function request(url: string, init: RequestInit): Promise<Response> {
