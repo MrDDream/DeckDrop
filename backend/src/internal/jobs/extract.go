@@ -60,6 +60,10 @@ func (j *job) extract(ctx context.Context, src, dst vfs.FS, p string) (clean boo
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		parts, err := inside(m.name)
+		if err == nil && !j.picked(parts) {
+			return nil
+		}
 		if m.encrypted && password == "" {
 			return errEncrypted
 		}
@@ -69,7 +73,6 @@ func (j *job) extract(ctx context.Context, src, dst vfs.FS, p string) (clean boo
 			}
 			sure = true
 		}
-		parts, err := inside(m.name)
 		if err != nil || len(parts) == 0 {
 			return nil // signalé pendant l'extraction
 		}
@@ -101,6 +104,9 @@ func (j *job) extract(ctx context.Context, src, dst vfs.FS, p string) (clean boo
 	strip := 0
 	if len(tops) == 1 && !loose && tops[match[1]] {
 		strip = 1
+	}
+	if len(j.Only) > 0 {
+		strip = len(split(j.Base))
 	}
 	target := j.log.item(p).target // dossier d'un essai précédent
 	chosen := target != ""
@@ -141,10 +147,12 @@ func (j *job) extract(ctx context.Context, src, dst vfs.FS, p string) (clean boo
 		}
 		parts, err := inside(m.name)
 		if err != nil {
-			j.failed(m.name, err)
+			if len(j.Only) == 0 {
+				j.failed(m.name, err)
+			}
 			return nil
 		}
-		if len(parts) <= strip {
+		if len(parts) <= strip || !j.picked(parts) {
 			return nil
 		}
 		to := path.Join(append([]string{target}, parts[strip:]...)...)

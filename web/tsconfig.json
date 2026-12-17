@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "page", "vite.config.ts"]
+  "include": ["src", "page"]
 }

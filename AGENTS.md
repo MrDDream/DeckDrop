@@ -1,7 +1,7 @@
 # DeckDrop
 
 Plugin Decky Loader qui sert une interface web pour gérer les fichiers du Steam Deck sur le réseau local.
-Déjà là : panneaux côte à côte, transferts avec pause et reprise, corbeille, favoris, éditeur de texte, vignettes et aperçu des images, vidéos et sons, création (ZIP, TAR.ZST) et extraction (ZIP, RAR, 7z, TAR, avec mot de passe) d'archives, recherche dans les sous-dossiers, historique, accès au disque du poste, jeux avec jaquettes, stockage par catégorie et analyse détaillée, droits des fichiers, exécution de scripts, ajout de jeux à Steam, options de lancement, rapport de bug, serveurs SFTP, FTP, SMB, WebDAV et S3.
+Déjà là : panneaux côte à côte, transferts avec pause et reprise, corbeille, favoris, éditeur de texte, vignettes et aperçu des images, vidéos, sons, PDF et textes, création (ZIP, TAR.ZST) et extraction (ZIP, RAR, 7z, TAR, avec mot de passe, en entier ou fichier par fichier) d'archives, recherche dans les sous-dossiers, historique, accès au disque du poste, jeux avec jaquettes (modifiables), captures d'écran et vidéos de Steam, copie et restauration des sauvegardes de jeux, stockage par catégorie, analyse détaillée et doublons, comparaison de deux dossiers, annulation de la dernière action, limite de vitesse, appareils connectés, droits des fichiers, exécution de scripts, ajout de jeux à Steam, options de lancement, rapport de bug, serveurs SFTP, FTP, SMB, WebDAV et S3.
 À venir : sauvegardes planifiées.
 
 ## Règles
@@ -37,6 +37,13 @@ Déjà là : panneaux côte à côte, transferts avec pause et reprise, corbeill
 - Scripts (`internal/script`) : option éteinte par défaut, refusée sans mot de passe DeckDrop (`API.ScriptsAllowed`). Ils tournent dans un terminal virtuel ; un mot de passe ne part que si le terminal masque la saisie, et n'est jamais gardé ni journalisé
 - Ajout à Steam et options de lancement : le serveur émet « steam », `src/steam.ts` appelle `SteamClient` et répond par `steam_result`. Ne jamais écrire `shortcuts.vdf` : Steam l'écrase. Ne jamais proposer d'enregistrer des options sans avoir lu les actuelles
 - DeckDrop ne démarre pas tout seul à l'allumage du Deck, sauf option (`Booted` dans `internal/config`) ; une relance du plugin garde l'état
+- Jaquettes : comme l'ajout à Steam, par `SteamClient` (`set_cover`), jamais en écrivant dans « grid »
+- Sauvegardes de jeux (`internal/saves`) : refuser une restauration pendant que le jeu tourne, copier d'abord les sauvegardes actuelles, et ne remplacer un dossier qu'une fois le nouveau prêt
+- Vidéos de Steam (`internal/clips`) : le MP4 est assemblé à la lecture depuis les morceaux, sans réencoder ni écrire sur le disque ; un fichier abîmé ne doit jamais faire planter le serveur
+- Synchronisation (`sync`) : ne supprime jamais rien ; un fichier plus récent à l'arrivée n'est remplacé que s'il est coché
+- Doublons : toujours garder un exemplaire, et ne rien proposer dans les dossiers de Steam et des jeux
+- Limite de vitesse (`internal/pace`) : tout échange avec le réseau passe par elle, y compris une nouvelle route d'envoi ou de téléchargement
+- PDF : pdf.js sans WebAssembly (`web/vite.pdf.ts`), que la politique de sécurité de la page interdit
 - Éveil : Decky lance le plugin hors de la session, donc `internal/inhibit` demande le verrou par `systemd-run --user`
 - Les protections `Host`, `Origin` et `X-DeckDrop` restent actives même sans mot de passe
 - Ne jamais écraser un fichier sans accord explicite, sur le Deck comme sur le disque du poste (`web/src/diskjobs.ts`) ; écrire dans un fichier partiel puis renommer

@@ -1,11 +1,14 @@
-import { Bug, Database, Download, Eye, Languages, LayoutPanelLeft, Palette, Settings, type LucideIcon } from "lucide-react";
+import { Bug, Database, Download, Eye, Gauge, Keyboard, Languages, LayoutPanelLeft, MonitorSmartphone, Palette, Scaling, Settings, type LucideIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
-import { api, errorCode, type Session, type SystemInfo } from "./api";
+import { useState, type ReactNode } from "react";
+import { api, errorCode, type Session, type Speed, type SystemInfo } from "./api";
+import { client } from "./client";
+import { showDevices } from "./devices";
 import { errorText, reportText, t } from "./i18n";
 import { resetPanes } from "./panes";
-import { changeSettings, useSettings } from "./settings";
-import { Badge, Button, Dialog, openDialog } from "./ui";
+import { changeSettings, changeSize, toggleSide, useSettings, useSide, useSize } from "./settings";
+import { showShortcuts } from "./shortcuts";
+import { Badge, Button, Dialog, input, notifyError, openDialog } from "./ui";
 
 export function Choice<T extends string>({ label, icon, value, options, onChange }: { label: string; icon?: LucideIcon; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
@@ -52,9 +55,12 @@ const Card = ({ icon, children }: { icon?: LucideIcon; children: ReactNode }) =>
 
 export function SettingsDialog({ session, info, close }: { session: Session; info?: SystemInfo; close: () => void }) {
   const { theme, lang, hidden } = useSettings();
+  const size = useSize();
+  const side = useSide();
   return (
-    <Dialog title={t("nav.settings")} icon={Settings} size="lg" close={close}>
-      <div className="space-y-3">
+    <Dialog title={t("nav.settings")} icon={Settings} size="xl" close={close}>
+      {/* Deux colonnes dès que la place le permet : tout se voit sans défiler. */}
+      <div className="grid gap-3 md:grid-cols-2">
         <Card>
           <Choice
             icon={Palette}
@@ -67,14 +73,30 @@ export function SettingsDialog({ session, info, close }: { session: Session; inf
         <Card>
           <Choice icon={Languages} label={t("settings.lang")} value={lang} options={[["auto", t("settings.auto")], ["fr", "Français"], ["en", "English"]]} onChange={(lang) => changeSettings({ lang })} />
         </Card>
+        <Card>
+          <Choice
+            icon={Scaling}
+            label={t("settings.size")}
+            value={size}
+            options={[["small", t("settings.small")], ["normal", t("settings.normal")], ["large", t("settings.large")]]}
+            onChange={changeSize}
+          />
+          <p className="mt-2 text-xs text-soft">{t("settings.sizeHelp")}</p>
+          <div className="mt-3 max-md:hidden">
+            <Switch label={t("settings.side")} checked={!side} onChange={toggleSide} />
+          </div>
+        </Card>
+        <SpeedCard />
         <Card icon={Eye}>
           <Switch label={t("settings.hidden")} checked={hidden} onChange={(hidden) => changeSettings({ hidden })} />
         </Card>
         <Card icon={Database}>
           <p className="text-xs text-soft">{t(session.storage === "browser" ? "settings.private" : "settings.shared")}</p>
         </Card>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-3">
         <Button
-          className="flex w-full items-center justify-center gap-2"
+          className="flex grow items-center justify-center gap-2 max-md:w-full"
           onClick={() => {
             resetPanes();
             close();
@@ -82,14 +104,60 @@ export function SettingsDialog({ session, info, close }: { session: Session; inf
         >
           <LayoutPanelLeft className="size-4" /> {t("settings.layout")}
         </Button>
-        <Button className="flex w-full items-center justify-center gap-2" onClick={() => openDialog((close) => <ReportDialog close={close} />)}>
+        {session.auth && (
+          <Button className="flex grow items-center justify-center gap-2 max-md:w-full" onClick={showDevices}>
+            <MonitorSmartphone className="size-4" /> {t("devices.title")}
+          </Button>
+        )}
+        <Button className="flex grow items-center justify-center gap-2 max-md:w-full pointer-coarse:hidden" onClick={showShortcuts}>
+          <Keyboard className="size-4" /> {t("keys.title")}
+        </Button>
+        <Button className="flex grow items-center justify-center gap-2 max-md:w-full" onClick={() => openDialog((close) => <ReportDialog close={close} />)}>
           <Bug className="size-4" /> {t("settings.report")}
         </Button>
-        <p className="pt-1 text-center text-xs text-soft">
-          {[`DeckDrop ${session.version}`, info?.os, info?.model].filter(Boolean).join(" · ")}
-        </p>
       </div>
+      <p className="pt-4 text-center text-xs text-soft">
+        {[`DeckDrop ${session.version}`, info?.os, info?.model].filter(Boolean).join(" · ")}
+      </p>
     </Dialog>
+  );
+}
+
+const speeds = [0, 1, 2, 5, 10, 20, 50]; // les mêmes que côté Deck
+export const useSpeed = () => useQuery({ queryKey: ["speed"], queryFn: () => api<Speed>("speed"), refetchInterval: 15_000 }).data;
+
+let sending: Promise<void> = Promise.resolve();
+
+/** Débit maximal du Deck, commun à tous les appareils. */
+function SpeedCard() {
+  const known = useSpeed();
+  const [mine, setMine] = useState<{ limit: number; game: boolean }>(); // choix fait ici, sans attendre la réponse
+  const { limit, game } = mine ?? known ?? {};
+  if (limit === undefined || game === undefined) return null;
+  const save = (change: Partial<Speed>) => {
+    const wanted = { limit, game, ...change };
+    setMine(wanted);
+    // L'un après l'autre : deux choix rapides ne doivent pas arriver dans le désordre.
+    sending = sending.then(() => api<Speed>("speed", { method: "PUT", json: wanted })).then((now) => void client.setQueryData(["speed"], now), (e) => {
+      setMine(undefined);
+      notifyError(e);
+    });
+  };
+  return (
+    <Card icon={Gauge}>
+      <label className="flex items-center justify-between gap-4 text-sm font-medium">
+        {t("speed.title")}
+        <select value={limit} onChange={(e) => save({ limit: Number(e.target.value) })} className={`${input} w-32! shrink-0 py-1.5!`}>
+          {speeds.map((n) => <option key={n} value={n}>{n ? t("speed.value", { n }) : t("speed.none")}</option>)}
+        </select>
+      </label>
+      <p className="mt-1 text-xs text-soft">{t("speed.help")}</p>
+      {limit > 0 && (
+        <div className="mt-3">
+          <Switch label={t("speed.game")} checked={game} onChange={(game) => save({ game })} />
+        </div>
+      )}
+    </Card>
   );
 }
 

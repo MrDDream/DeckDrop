@@ -6,14 +6,16 @@ import { api, post, type HistoryEntry, type Job } from "./api";
 import { askPassword } from "./archives";
 import { client, moveFavorites, refreshAll } from "./client";
 import { dropDiskJob, isDiskJob, pauseDiskJob, retryDiskJob, useDiskJobs } from "./diskjobs";
-import { deckText, errorText, formatDuration, formatRate, formatSize, pair, t } from "./i18n";
+import { deckText, errorText, formatDuration, formatPercent, formatRate, formatSize, pair, t } from "./i18n";
 import { usePaused } from "./pause";
+import { useSpeed } from "./SettingsDialog";
 import { useProgress } from "./progress";
 import { notify, notifyError } from "./ui";
+import { finished } from "./undo";
 import { cancelUpload, clearFinished, isBusy, onUploadDone, pauseUploads, resolveConflicts, retryFailed, retryUpload, useUploads, type Upload } from "./uploads";
 
 const running = (j: Job) => j.state === "queued" || j.state === "running";
-const pausable = (j: Job) => running(j) && (j.kind === "copy" || j.kind === "move" || j.kind === "extract" || j.kind === "compress");
+const pausable = (j: Job) => running(j) && (j.kind === "copy" || j.kind === "move" || j.kind === "extract" || j.kind === "compress" || j.kind === "sync");
 const refreshJobs = () => void client.invalidateQueries({ queryKey: ["jobs"] });
 
 const pauseJob = (j: Job, on: boolean) => (isDiskJob(j) ? pauseDiskJob(j.id, on) : void post(`jobs/${j.id}/${on ? "pause" : "resume"}`).then(refreshJobs, notifyError));
@@ -25,6 +27,7 @@ const SHOWN = 60;
 export function Transfers() {
   const uploads = useUploads();
   const uploadsPaused = usePaused();
+  const speed = useSpeed();
   const [open, setOpen] = useState(false);
   const [recent, setRecent] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -64,7 +67,7 @@ export function Transfers() {
       const end = running(j) ? "" : j.finished || "?";
       if (end && before !== end && !first) {
         changed = true;
-        if (j.kind === "trash" && j.state === "done") notify(t("trash.moved"));
+        if (!finished(j) && j.kind === "trash" && j.state === "done") notify(t("trash.moved"));
         for (const r of j.renamed ?? []) moveFavorites(j.src, r.from, j.dst, r.to);
         if (j.locked) askPassword(j);
       }
@@ -173,7 +176,7 @@ export function Transfers() {
         <span className="flex items-center gap-2 text-xs font-semibold">
           {moving ? <LoaderCircle className="size-3.5 shrink-0 animate-spin text-accent" /> : halted ? <Pause className="size-3.5 shrink-0 text-accent" /> : trouble ? <CircleAlert className="size-3.5 shrink-0 text-warn" /> : <Check className="size-3.5 shrink-0 text-good" />}
           <span className="min-w-0 flex-1 truncate">{title}</span>
-          {(moving || halted) && !!progress?.total && <span className="tabular-nums text-accent">{Math.floor(share * 100)} %</span>}
+          {(moving || halted) && !!progress?.total && <span className="tabular-nums text-accent">{formatPercent(Math.floor(share * 100) / 100)}</span>}
         </span>
         {(moving || halted) && (
           <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-line">
@@ -209,6 +212,7 @@ export function Transfers() {
             {sorted.slice(0, SHOWN).map((u) => <UploadRow key={u.key} upload={u} single={conflicts === 1} paused={uploadsPaused} />)}
             {sorted.length > SHOWN && <li className="px-5 py-3 text-xs text-soft">{t("activity.others", { n: sorted.length - SHOWN })}</li>}
           </ul>
+          {speed?.active && <p className="border-t border-line px-5 py-2 text-xs text-soft">{t("speed.active", { n: speed.limit })}</p>}
           {pageWork && <p className="border-t border-line px-5 py-2 text-xs text-soft">{t("upload.keepOpen")}</p>}
         </section>
       )}

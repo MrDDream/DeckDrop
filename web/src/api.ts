@@ -10,7 +10,7 @@ export type Remote = {
   url?: string; region?: string; domain?: string; host_key?: string; has_password: boolean; has_key: boolean;
 };
 export type Job = {
-  id: string; kind: "copy" | "move" | "trash" | "delete" | "extract" | "compress"; src: string; dst: string; dir: string; paths: string[];
+  id: string; kind: "copy" | "move" | "trash" | "delete" | "extract" | "compress" | "sync"; src: string; dst: string; dir: string; paths: string[];
   state: "queued" | "running" | "done" | "partial" | "failed" | "cancelled";
   files: number; files_done: number; bytes: number; bytes_done: number; skipped: number; current: string; errors: string[];
   started?: string; finished?: string; paused?: boolean; waiting?: boolean;
@@ -20,8 +20,19 @@ export type HistoryEntry = {
   kind: Job["kind"] | "upload"; name: string; count: number; src: string; dst?: string; dir?: string;
   state: "done" | "partial" | "failed" | "cancelled"; files: number; bytes: number; millis: number; ended: string; errors?: string[];
 };
-export type GameFolder = { id: "install" | "data" | "prefix" | "saves" | "shaders" | "workshop" | "screenshots"; path: string };
-export type Game = { id: string; name: string; steam: boolean; size: number; cover: boolean; wide: boolean; icon: boolean; measuring?: boolean; folders?: GameFolder[] };
+type GameFolder = { id: "install" | "data" | "prefix" | "saves" | "shaders" | "workshop" | "screenshots"; path: string };
+export type Game = { id: string; name: string; steam: boolean; size: number; played: string; cover: boolean; wide: boolean; icon: boolean; /** Change avec la jaquette. */ art?: number; /** Sur une carte SD ou un disque externe. */ card: boolean; measuring?: boolean; folders?: GameFolder[] };
+export type Shot = { name: string; path: string; size: number; taken: string; app: string; game?: string; /** Clip vidéo : `seconds` sa durée, `thumb` l'image faite par Steam. */ video?: boolean; seconds?: number; thumb?: string };
+export type SaveFolder = { path: string; kind: "cloud" | "prefix" | "install" | "home" | "other"; size: number; files: number; modified?: string; chosen: boolean };
+export type Backup = { name: string; path: string; size: number; created: string; auto?: boolean };
+export type Saves = { folders: SaveFolder[]; backups: Backup[]; dir: string; playing: boolean };
+export type Device = { id: string; agent: string; seen: string; current: boolean };
+export type Speed = { limit: number; game: boolean; active: boolean };
+export type Member = { path: string; dir: boolean; size: number; modified?: string };
+export type Duplicates = {
+  path: string; computing: boolean; known: boolean; seen: number; read: number; to_read: number; wasted: number; more: boolean;
+  groups: { size: number; files: { path: string; modified: string }[] }[];
+};
 export type Favorite = { src: string; path: string; dir: boolean; name?: string };
 export type TrashItem = { id: string; name: string; from: string; deleted: string; dir: boolean; size: number; measuring?: boolean };
 export type UsageItem = { name: string; path: string; dir: boolean; size: number; files?: number; modified?: string };

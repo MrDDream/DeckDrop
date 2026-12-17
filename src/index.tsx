@@ -29,7 +29,7 @@ type Status = {
 
 type Transfer = {
   id: string;
-  kind: "copy" | "move" | "extract" | "compress" | "trash" | "delete";
+  kind: "copy" | "move" | "sync" | "extract" | "compress" | "trash" | "delete";
   name: string;
   count: number;
   state: "queued" | "running";
@@ -336,7 +336,7 @@ function Content() {
   );
 }
 
-const kinds = { copy: FaCopy, move: FaFileExport, extract: FaBoxOpen, compress: FaArchive, trash: FaTrash, delete: FaTrash };
+const kinds = { copy: FaCopy, move: FaFileExport, sync: FaCopy, extract: FaBoxOpen, compress: FaArchive, trash: FaTrash, delete: FaTrash };
 
 /** Transferts lancés depuis la page web, pour les suivre quand elle est fermée. */
 function Transfers() {
@@ -530,7 +530,7 @@ export default definePlugin(() => {
   });
   // Copies lancées depuis l'interface web : utile quand la page est fermée.
   const jobs = addEventListener<[{ kind: string; state: string; files: number; errors: number }]>("job", ({ kind, state, files, errors }) => {
-    if (!["copy", "move", "extract", "compress"].includes(kind) || state === "cancelled") return;
+    if (!["copy", "move", "sync", "extract", "compress"].includes(kind) || state === "cancelled") return;
     toaster.toast({ title: errors ? texts().jobErrors : texts().jobDone, body: `${files} ${texts().files}` });
   });
   // La page web passe par le client Steam pour ajouter ou régler un jeu.

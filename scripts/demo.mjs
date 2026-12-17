@@ -1,7 +1,7 @@
 // Démo sans Steam Deck, lancée dans un conteneur par « make demo ».
 // Faux dossier personnel + vrai serveur + pont vers le panneau simulé.
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
@@ -101,6 +101,24 @@ function zip(files) {
   return Buffer.concat([...parts, directory, Buffer.from("PK\x05\x06"), end]);
 }
 
+// Petit PDF de texte, une liste de lignes par page.
+function pdf(pages) {
+  const objects = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}] >>`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"];
+  pages.forEach((lines, i) => {
+    const text = lines.map((line, n) => `BT /F1 ${n ? 13 : 26} Tf 64 ${760 - (n ? 26 + n * 22 : 0)} Td (${line}) Tj ET`).join("\n");
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`, `<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
+  });
+  let out = "%PDF-1.4\n";
+  const at = objects.map((body, i) => {
+    const start = out.length;
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return start;
+  });
+  const table = out.length;
+  out += `xref\n0 ${at.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${at.length + 1} /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+}
+
 // Petite icône : un disque clair sur fond uni.
 const icon = (hue) => cover(hue, 64, 64);
 
@@ -121,7 +139,21 @@ games.forEach(([id, name, size, hue], i) => {
   gameFiles[`${lib}/common/${dir}/jeu.exe`] = 90 * MB;
   gameFiles[`${lib}/common/${dir}/data/textures.pak`] = Math.min(size * 1024, 900) * MB;
   gameFiles[`${steam}/compatdata/${id}/pfx/drive_c/users/steamuser/Documents/sauvegarde.sav`] = 40_000;
+  // Sauvegardes : dans « Mes jeux », et dans le dossier suivi par Steam Cloud pour un jeu sur deux.
+  for (const n of [1, 2, 3]) gameFiles[`${steam}/compatdata/${id}/pfx/drive_c/users/steamuser/Documents/My Games/${dir}/Saves/${say("partie", "slot")}${n}.sav`] = 180_000 * n;
+  if (i % 2 === 0) gameFiles[join(dirname(steam), `userdata/77/${id}/remote/${say("profil", "profile")}.dat`)] = 64_000;
   if (hue !== undefined) gameFiles[`${steam}/../appcache/librarycache/${id}/library_600x900.png`.replace("/steamapps/..", "")] = cover(hue);
+  // Captures d'écran, rangées comme le fait Steam.
+  for (let n = 0; hue !== undefined && n < i % 4; n++) {
+    const day = `2026${String(11 - n).padStart(2, "0")}${String(10 + i).padStart(2, "0")}`;
+    gameFiles[join(dirname(steam), `userdata/77/760/remote/${id}/screenshots/${day}2015${String(10 + n)}_1.png`)] = cover(hue + n * 35, 640, 400);
+  }
+  // Vidéos enregistrées avec Steam : un dossier de morceaux et une image.
+  if (hue !== undefined && i < 2) {
+    const dir = join(dirname(steam), `userdata/77/gamerecordings/clips/clip_${id}_2026112${i}_191500`);
+    gameFiles[`${dir}/thumbnail.jpg`] = cover(hue + 20, 640, 400);
+    for (const name of readdirSync("/demo/clip")) gameFiles[`${dir}/video/fg_${id}_2026112${i}_191500/${name}`] = readFileSync(`/demo/clip/${name}`);
+  }
   // L'icône carrée porte le nom de son empreinte, comme dans Steam.
   if (i !== 2) gameFiles[`${steam}/../appcache/librarycache/${id}/${String(id).padStart(40, "0")}.png`.replace("/steamapps/..", "")] = icon(hue ?? 210);
 });
@@ -154,6 +186,8 @@ echo "${say("Simulation : tape ce que tu veux, rien n'est vérifié.", "Simulati
 echo "${say("Terminé.", "Done.")}"
 `;
 
+const twin = Buffer.alloc(12 * MB, "DeckDrop "); // deux fois le même fichier
+
 // Les gros fichiers sont creux : ils n'occupent pas de mémoire.
 const fakeFiles = {
   [`${downloads}/${say("sauvegarde-complète", "full-backup")}.img`]: 700 * MB,
@@ -166,7 +200,10 @@ const fakeFiles = {
   [`${downloads}/${say("Puits sans fond/Puits sans fond", "Bottomless Well/Bottomless Well")}.exe`]: 60 * MB,
   [`${downloads}/${emulators}/configuration.ini`]: "[video]\nresolution=1280x800\n",
   [`${home}/Desktop/${say("Retour au mode Jeu", "Return to Gaming Mode")}.desktop`]: "[Desktop Entry]\n",
-  [`${home}/Documents/guide.pdf`]: 7 * MB,
+  [`${home}/Documents/guide.pdf`]: pdf([[say("Guide de la démo", "Demo guide"), say("Ce PDF s'ouvre sans être téléchargé.", "This PDF opens without being downloaded.")], [say("Deuxième page", "Second page"), say("Les pages se dessinent quand on s'en approche.", "Pages are drawn as you get near them.")]]),
+  [`${home}/Documents/${say("film de vacances", "holiday movie")}.mkv`]: twin,
+  [`${home}/Videos/${say("vacances", "holiday")}.mkv`]: twin,
+  [`${home}/Documents/journal.log`]: Buffer.from(Array.from({ length: 90_000 }, (_, i) => `${String(i + 1).padStart(6, "0")} ${say("démarrage du service de démonstration", "demo service starting")}\n`).join("")),
   ...Object.fromEntries([280, 20, 95, 170, 330, 45].map((hue, i) => [`${home}/Pictures/Captures/capture-0${i + 1}.png`, cover(hue, 640, 400)])),
   [`${home}/Pictures/Captures/clip.webm`]: readFileSync("/demo/demo.webm"),
   [`${home}/Emulation/roms/snes/${say("aventure", "adventure")}.sfc`]: 2 * MB,
@@ -228,6 +265,14 @@ function playSteam({ id, action, data }) {
   if (action === "options") return ask("steam_result", { id, result: { options: launchOptions.get(data.app) ?? "" } });
   if (action === "set_options") {
     launchOptions.set(data.app, data.options);
+    return ask("steam_result", { id, result: true });
+  }
+  // Comme Steam : l'image choisie est rangée dans « grid ».
+  if (action === "set_cover" || action === "clear_cover") {
+    const grid = join(dirname(shortcutsFile), "grid");
+    mkdirSync(grid, { recursive: true });
+    for (const type of ["jpg", "png"]) rmSync(join(grid, `${data.app}p.${type}`), { force: true });
+    if (data.image) writeFileSync(join(grid, `${data.app}p.${data.type}`), Buffer.from(data.image, "base64"));
     return ask("steam_result", { id, result: true });
   }
   shortcuts.push({ name: data.name, exe: `"${data.exe}"` });

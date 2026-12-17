@@ -120,6 +120,27 @@ await page.keyboard.press("Enter");
 await page.waitForTimeout(800);
 await call("set_scripts", { scripts: false });
 
+// Captures et vidéos de Steam par jeu, puis sauvegardes d'un jeu.
+await page.reload();
+await page.waitForTimeout(900);
+await page.locator("[data-pane=deck]").first().click();
+await page.getByRole("navigation").getByRole("button", { name: "Captures", exact: true }).click();
+await page.locator("section[aria-label]:not([data-pane])").first().waitFor();
+const other = page.locator("[data-pane]:not([data-pane=screenshots])").first();
+while (await other.count()) await other.getByRole("button", { name: say("Fermer le panneau", "Close pane") }).click();
+await page.getByRole("button", { name: say("Par jeu", "By game") }).click();
+await page.waitForTimeout(1200);
+await save("shots", await page.screenshot());
+await page.setViewportSize({ width: 1080, height: 645 });
+await page.getByRole("navigation").getByRole("button", { name: say("Jeux", "Games"), exact: true }).click();
+await page.getByRole("button", { name: say("Actions : Les Brumes d'Orval", "Actions: Mists of Orval") }).first().click();
+await page.getByRole("menuitem", { name: say("Sauvegardes…", "Saves…") }).click();
+await dialog.getByRole("button", { name: say("Sauvegarder", "Back up") }).first().click();
+await dialog.getByRole("button", { name: say(/^Restaurer/, /^Restore/) }).first().waitFor();
+await page.waitForTimeout(4500); // le message de fin disparaît
+await save("saves", await page.screenshot());
+await page.keyboard.press("Escape");
+
 // Téléphone.
 const phone = { hasTouch: true, isMobile: true, deviceScaleFactor: 2, viewport: { width: 390, height: 800 } };
 const mobile = await open(phone);

@@ -5,7 +5,8 @@ import { texts } from "./texts";
 type App = { app: number; steam: boolean };
 type Details = { strLaunchOptions?: string; strShortcutLaunchOptions?: string };
 type Shortcut = { name: string; exe: string; dir: string; options: string; tool: string };
-export type Question = { id: string } & ({ action: "tools"; data: { apps: number[] } } | { action: "add"; data: Shortcut } | { action: "options"; data: App } | { action: "set_options"; data: App & { options: string } });
+type Cover = { app: number; image: string; type: "jpg" | "png" };
+export type Question = { id: string } & ({ action: "tools"; data: { apps: number[] } } | { action: "add"; data: Shortcut } | { action: "options"; data: App } | { action: "set_options"; data: App & { options: string } } | { action: "set_cover"; data: Cover } | { action: "clear_cover"; data: App });
 
 const call = callable<[method: string, params?: object], unknown>("call");
 
@@ -64,12 +65,29 @@ async function add({ name, exe, dir, options, tool }: Shortcut) {
   return { app };
 }
 
+const CAPSULE = 0; // jaquette verticale de la bibliothèque
+
+async function clearCover({ app }: { app: number }) {
+  await SteamClient.Apps.ClearCustomArtworkForApp(app, CAPSULE);
+  // Steam répond avant d'avoir retiré l'ancienne image : une nouvelle serait effacée avec elle.
+  await new Promise((done) => setTimeout(done, 500));
+  return true;
+}
+
+async function setCover({ app, image, type }: Cover) {
+  await clearCover({ app });
+  await SteamClient.Apps.SetCustomArtworkForApp(app, image, type, CAPSULE);
+  return true;
+}
+
 function run(question: Question): Promise<unknown> {
   switch (question.action) {
     case "tools": return tools(question.data.apps);
     case "add": return add(question.data);
     case "options": return options(question.data);
     case "set_options": return setOptions(question.data);
+    case "set_cover": return setCover(question.data);
+    case "clear_cover": return clearCover(question.data);
   }
 }
 

@@ -30,8 +30,11 @@ import (
 	"deckdrop/internal/inhibit"
 	"deckdrop/internal/jobs"
 	"deckdrop/internal/netinfo"
+	"deckdrop/internal/pace"
 	"deckdrop/internal/prefs"
 	"deckdrop/internal/remote"
+	"deckdrop/internal/running"
+	"deckdrop/internal/saves"
 	"deckdrop/internal/script"
 	"deckdrop/internal/secure"
 	"deckdrop/internal/steam"
@@ -140,7 +143,24 @@ func run(settings, home string) error {
 	}()
 	a.scripts, a.steam = script.New(disk.Home, a.inhibit.Hold), steam.New(conn.Emit)
 	defer a.scripts.StopAll()
+	playing := running.New("/proc")
+	kept, err := saves.Open(settings, disk, playing.Has)
+	if err != nil {
+		return err
+	}
+	limiter := &pace.Limiter{Rate: func() int64 {
+		d := store.Get()
+		if d.Speed == 0 || (d.SpeedGame && !playing.Any()) {
+			return 0
+		}
+		return int64(d.Speed) * 1e6
+	}}
 	api := &httpapi.API{
+		Running: playing, Saves: kept, Pace: limiter,
+		Speed: func() (int, bool) { d := store.Get(); return d.Speed, d.SpeedGame },
+		SetSpeed: func(limit int, game bool) error {
+			return store.Update(func(d *config.Data) { d.Speed, d.SpeedGame = limit, game })
+		},
 		Scripts: a.scripts, Steam: a.steam,
 		ScriptsOn: func() bool { return store.Get().Scripts },
 		Auth:      authentication, Files: disk, Uploads: upload.New(disk), Inhibit: a.inhibit,
@@ -162,6 +182,7 @@ func run(settings, home string) error {
 	}
 	api.Jobs = jobs.New(jobs.Options{
 		Open: api.OpenAny, Trash: bin.Put, Awake: a.inhibit.Hold, Dir: ongoing, Forget: api.ForgetJob, Moved: api.Moved,
+		Pace: limiter, Local: httpapi.Local,
 		Finished: func(j jobs.Job) {
 			info.Invalidate()
 			library.Invalidate()

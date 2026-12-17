@@ -20,6 +20,8 @@ DeckDrop est un plugin [Decky Loader](https://decky.xyz). Active-le, scanne le Q
 - Une copie interrompue reprend au même endroit, même après une coupure du Wi-Fi, ou dès que tu rallumes DeckDrop après un redémarrage du Deck ([détail par serveur](#serveurs))
 - Pause, reprise, et nouvel essai des seuls fichiers en échec
 - L'espace libre est vérifié avant de commencer une copie, et rien n'est écrasé sans ton accord : garder les deux, remplacer ou ignorer
+- Comparer deux dossiers et ne copier que ce qui est nouveau ou modifié, dans un sens ou dans les deux. Rien n'est jamais supprimé
+- Une limite de vitesse, permanente ou seulement pendant un jeu
 - Suivre, mettre en pause ou annuler les transferts depuis le panneau du plugin, à la manette
 - Les petits fichiers partent en groupe, ce qui accélère beaucoup les dossiers qui en sont remplis
 
@@ -27,27 +29,34 @@ DeckDrop est un plugin [Decky Loader](https://decky.xyz). Active-le, scanne le Q
 - Jusqu'à quatre panneaux côte à côte, à la largeur de ton choix : ton appareil, le Deck, sa carte SD, tes serveurs
 - Copier, déplacer, renommer, créer, envoyer et télécharger, avec glisser-déposer et raccourcis clavier
 - Recherche dans les sous-dossiers, avec les résultats au fur et à mesure
-- Analyse du stockage : les plus gros dossiers et fichiers, et ce que laissent les jeux désinstallés
+- Annuler un renommage, un déplacement ou une mise à la corbeille avec Ctrl+Z
+- Analyse du stockage : les plus gros dossiers et fichiers, les fichiers identiques, et ce que laissent les jeux désinstallés
 - Corbeille partagée avec le mode Bureau, qui peut se vider seule après 7, 30 ou 90 jours, favoris, historique avec recherche
+- Copier les sauvegardes d'un jeu dans une archive datée, puis les restaurer ([détail](#sauvegardes-de-jeux))
+- Les captures d'écran et les vidéos de tous les jeux au même endroit, par jeu ou par date. Les clips enregistrés avec Steam se téléchargent en MP4 ordinaires
 - Ajouter un `.exe`, un `.sh` ou un `.AppImage` à Steam d'un clic droit, avec la version de Proton de ton choix
 - Modifier les options de lancement de chaque jeu, Steam ou non, depuis l'onglet Jeux
 - Changer les droits : lecture, écriture et exécution, y compris pour tout un dossier
 - Exécuter un script sur le Deck et suivre sa sortie, si tu l'autorises
-- Jeux Steam et non Steam avec leurs jaquettes ou en liste, et accès direct à leurs dossiers
+- Jeux Steam et non Steam avec leurs jaquettes ou en liste, triés et filtrés, avec un accès direct à leurs dossiers
+- Choisir sa propre image comme jaquette d'un jeu
 
 **Ouverture des fichiers**
-- Vignettes et aperçus des images, vidéos et sons
+- Vignettes et aperçus des images, vidéos, sons, PDF et fichiers texte
 - Éditeur de texte pour les fichiers de configuration, qui conserve leur encodage et signale un fichier modifié entre-temps
 - Archives `.zip`, `.rar`, `.7z` et `.tar` (aussi `.gz`, `.xz`, `.bz2`, `.zst`) extraites sur le Deck, y compris les `.zip`, `.rar` et `.7z` protégées par un mot de passe
+- Voir le contenu d'une archive et n'en extraire que les fichiers voulus
 - Archives `.zip` et `.tar.zst` créées sur le Deck
 
-L'interface existe en français et en anglais, en sombre et en clair, pour ordinateur et téléphone.
+L'interface existe en français et en anglais, en sombre et en clair, pour ordinateur et téléphone. La taille des vignettes, des jaquettes et des listes se règle sur chaque appareil, et le menu de gauche peut se réduire à ses icônes.
 
 | Jeux | Transferts |
 |:---:|:---:|
 | <img src="docs/img/fr/games.webp" alt="Les jeux avec leurs jaquettes"> | <img src="docs/img/fr/transfers.webp" alt="Un transfert en pause"> |
 | **Options de lancement** | **Exécution d'un script** |
 | <img src="docs/img/fr/options.webp" alt="Modification des options de lancement d'un jeu"> | <img src="docs/img/fr/script.webp" alt="La sortie d'un script, puis sa demande de mot de passe"> |
+| **Captures et vidéos** | **Sauvegardes de jeux** |
+| <img src="docs/img/fr/shots.webp" alt="Les captures et vidéos de Steam, classées par jeu"> | <img src="docs/img/fr/saves.webp" alt="Copie et restauration des sauvegardes d'un jeu"> |
 
 ## Installer
 
@@ -56,10 +65,10 @@ L'interface existe en français et en anglais, en sombre et en clair, pour ordin
 3. Dans la section développeur, installe le ZIP de DeckDrop depuis le fichier ou son URL.
 4. Ouvre DeckDrop dans le menu d'accès rapide, puis choisis « Ouvrir avec un QR code ».
 
-URL à coller à l'étape 3, pour la version 0.2.0 :
+URL à coller à l'étape 3, pour la version 0.3.0 :
 
 ```
-https://github.com/MrDDream/DeckDrop/releases/download/v0.2.0/DeckDrop-v0.2.0.zip
+https://github.com/MrDDream/DeckDrop/releases/download/v0.3.0/DeckDrop-v0.3.0.zip
 ```
 
 Le ZIP est aussi sur la [page des versions](https://github.com/MrDDream/DeckDrop/releases/latest). Tu peux aussi [le construire toi-même](#développement).
@@ -100,6 +109,12 @@ Chrome et Edge peuvent ouvrir directement un dossier de ton disque, mais seuleme
 
 Firefox et Safari ne le permettent pas : envoie des fichiers ou un dossier, et récupère les autres par téléchargement.
 
+### Sauvegardes de jeux
+
+Fais un clic droit sur un jeu, puis « Sauvegardes… ». DeckDrop propose les dossiers où les jeux rangent d'habitude leurs sauvegardes ; s'il manque le bon, ajoute-le toi-même, il sera retenu. Les copies sont des fichiers `.zip` dans le dossier `DeckDrop` de ton dossier personnel.
+
+Ferme le jeu avant de restaurer. Les sauvegardes actuelles sont d'abord copiées. Si le jeu utilise Steam Cloud, Steam peut ensuite demander quelle version garder : choisis la version locale.
+
 ### Exécuter des scripts
 
 Fais un clic droit sur un fichier `.sh`, `.bash` ou `.py`, puis « Exécuter… ». Une fenêtre montre la sortie au fur et à mesure, et permet de répondre au script ou de l'arrêter. C'est désactivé par défaut : active « Exécuter des scripts » dans les paramètres du plugin. Le mot de passe de DeckDrop doit être actif.
@@ -115,7 +130,7 @@ Favoris, réglages et serveurs sont gardés par le plugin et communs à tous tes
 ## Sécurité
 
 - L'interface utilise HTTP par défaut : le code, les mots de passe d'archives et tes fichiers circulent **en clair**. L'adresse en `https://` les chiffre, mais aucune autorité ne garantit son certificat. N'utilise DeckDrop que sur un réseau de confiance.
-- Un code est demandé par défaut. Tu peux le changer ou le désactiver dans le plugin.
+- Un code est demandé par défaut. Tu peux le changer ou le désactiver dans le plugin. Les paramètres de l'interface montrent les appareils connectés, et permettent d'en déconnecter un seul.
 - Seuls les appareils du réseau local sont acceptés.
 - Les mots de passe des serveurs ne sont jamais renvoyés en clair au navigateur. Si tu désactives le code de DeckDrop, tout appareil du réseau peut utiliser ces connexions.
 - L'exécution de scripts est désactivée par défaut, et impossible sans le mot de passe de DeckDrop. Une fois activée, toute personne qui peut se connecter peut lancer des commandes sur le Deck.

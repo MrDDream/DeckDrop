@@ -3,7 +3,7 @@ import { client } from "./client";
 import { record } from "./history";
 import { errorText } from "./i18n";
 import { link } from "./link";
-import { deleteLocal, existsLocal, guard, joinPath, listLocal, makeFolder, openLocal, overlaps, writeLocal } from "./local";
+import { deleteLocal, existsLocal, guard, joinPath, listLocal, makeFolder, openLocal, overlaps, parentPath, writeLocal } from "./local";
 import { createStore } from "./store";
 
 /**
@@ -11,7 +11,11 @@ import { createStore } from "./store";
  * travaille, avec la même forme que les travaux du Deck pour l'affichage.
  */
 type Conflict = "" | "replace" | "rename" | "skip";
-type Request = { kind: "copy" | "move"; src: string; entries: Entry[]; dir: string; conflict: Conflict; as?: string };
+type Request = {
+  kind: "copy" | "move" | "sync"; src: string; entries: Entry[]; dir: string; conflict: Conflict; as?: string;
+  /** Dossier d'où viennent les fichiers : chacun retrouve son sous-dossier à l'arrivée. */
+  from?: string;
+};
 type Task = {
   job: Job; abort: AbortController; request: Request; beside: Set<Entry>;
   wake?: () => void; // reprend après une pause
@@ -189,7 +193,8 @@ async function freeName(dir: string, name: string, isDir: boolean) {
 export async function startDiskJob(r: Request) {
   const names: string[] = [];
   const beside = new Set<Entry>();
-  await guard(
+  if (r.from && r.src === LOCAL && (await guard(overlaps(r.from, r.dir)))) throw new ApiError("bad_job", 400);
+  if (!r.from) await guard(
     (async () => {
       for (const e of r.entries) {
         const overlap = r.src === LOCAL && !r.as ? await overlaps(e.path, r.dir) : undefined;
@@ -202,7 +207,7 @@ export async function startDiskJob(r: Request) {
   if (names.length) throw new ApiError("conflict", 409, { names });
 
   const job: Job = {
-    id: `disque-${nextId++}`, kind: r.kind, src: r.src, dst: LOCAL, dir: r.dir, paths: r.entries.map((e) => e.path), state: "running",
+    id: `disque-${nextId++}`, kind: r.kind, src: r.src, dst: LOCAL, dir: r.dir, paths: r.from ? [r.from] : r.entries.map((e) => e.path), state: "running",
     files: 0, files_done: 0, bytes: 0, bytes_done: 0, skipped: 0, current: "", errors: [],
   };
   const task: Task = { job, abort: new AbortController(), request: r, beside, names: new Map(), over: new Set(), done: new Set() };
@@ -220,7 +225,7 @@ function launch(task: Task) {
     publish();
     void client.invalidateQueries({ queryKey: ["files", LOCAL] });
     record({
-      kind: r.kind, name: r.entries[0]!.name, count: r.entries.length, src: r.src, dst: LOCAL, dir: r.dir, state: job.state as "done",
+      kind: r.kind, name: r.from ? r.from.split("/").at(-1) || "/" : r.entries[0]!.name, count: job.paths.length, src: r.src, dst: LOCAL, dir: r.dir, state: job.state as "done",
       files: job.files_done, bytes: job.bytes_done, millis: Math.round(performance.now() - started), errors: job.errors.slice(0, 5),
     });
   });
@@ -235,13 +240,23 @@ async function run(task: Task) {
     job.errors.push(`${name} : ${errorText(errorCode(e))}`);
     publish();
   };
+  const made = new Set<string>();
+  const ready = async (sub: string) => {
+    let dir = r.dir;
+    for (const name of sub.split("/").filter(Boolean)) {
+      if (!made.has(joinPath(dir, name))) await guard(makeFolder(dir, name, true));
+      made.add((dir = joinPath(dir, name)));
+    }
+    return dir;
+  };
   for (const top of r.entries) {
     if (signal.aborted) return;
     if (task.over.has(top)) continue;
     try {
+      const into = r.from ? await ready(parentPath(top.path).slice(r.from.length)) : r.dir;
       const chosen = task.names.get(top);
       let name = chosen ?? r.as ?? top.name;
-      const old = await guard(existsLocal(r.dir, name));
+      const old = await guard(existsLocal(into, name));
       if (chosen && old && (old === "directory") === top.dir) {
         // Suite d'un essai précédent, dans le même dossier d'arrivée.
       } else if (old && (beside.has(top) || r.conflict === "rename")) name = await guard(freeName(r.dir, name, top.dir));
@@ -268,7 +283,7 @@ async function run(task: Task) {
         folders.push({ dir, name: as });
         for (const c of await list(r.src, e.path, signal)) await walk(c, joinPath(dir, as), c.name, depth + 1);
       };
-      await walk(top, r.dir, name, 0);
+      await walk(top, into, name, 0);
       for (const f of folders) await guard(makeFolder(f.dir, f.name, true));
 
       const errors = job.errors.length;

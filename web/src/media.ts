@@ -1,3 +1,5 @@
+import { isText } from "./text";
+
 /** Fichiers que le navigateur sait montrer ou jouer. Même liste que « previews » côté Deck. */
 export function mediaKind(name: string): "image" | "video" | "audio" | undefined {
   if (/\.(png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i.test(name)) return "image";
@@ -5,6 +7,9 @@ export function mediaKind(name: string): "image" | "video" | "audio" | undefined
   if (/\.(mp3|flac|ogg|oga|opus|wav|m4a|aac)$/i.test(name)) return "audio";
   return undefined;
 }
+
+/** Ce que l'aperçu sait montrer : un média, un PDF ou le début d'un texte. */
+export const previewKind = (name: string) => mediaKind(name) ?? (/\.pdf$/i.test(name) ? "pdf" : isText(name) ? "text" : undefined);
 
 const archive = /^(.+?)(?:\.part0*1)?\.(?:zip|rar|7z|tar|tar\.(?:gz|xz|bz2|zst)|tgz|txz|tbz2?|tzst)$/i;
 

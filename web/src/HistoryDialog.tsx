@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CircleAlert, CircleSlash, Copy, FileArchive, FolderOpen, History, LoaderCircle, PackageOpen, Scissors, Search, SearchX, Trash2, Upload, type LucideIcon } from "lucide-react";
+import { ArrowRight, CircleAlert, CircleSlash, Copy, FileArchive, FolderOpen, History, LoaderCircle, PackageOpen, Scissors, Search, SearchX, Trash2, Upload, type LucideIcon, FolderSync } from "lucide-react";
 import { useState } from "react";
 import { baseName, locOf, sourceName } from "./actions";
 import { api, type HistoryEntry } from "./api";
@@ -9,7 +9,7 @@ import { openFromMenu } from "./panes";
 import { Confirm, Dialog, IconButton, Message, notifyError, openDialog } from "./ui";
 
 type Kind = HistoryEntry["kind"];
-const icons: Record<Kind, LucideIcon> = { upload: Upload, copy: Copy, move: Scissors, extract: PackageOpen, compress: FileArchive, trash: Trash2, delete: Trash2 };
+const icons: Record<Kind, LucideIcon> = { upload: Upload, sync: FolderSync, copy: Copy, move: Scissors, extract: PackageOpen, compress: FileArchive, trash: Trash2, delete: Trash2 };
 const order = Object.keys(icons) as Kind[];
 
 const haystack = (e: HistoryEntry) => [e.name, e.dir, sourceName(e.src), e.dst && sourceName(e.dst), t(`history.${e.kind}`), ...(e.errors ?? []).map(deckText)].join(" ").toLowerCase();
@@ -116,7 +116,7 @@ function Line({ entry: e, close }: { entry: HistoryEntry; close: () => void }) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold" title={e.name}>
-            {t(`history.${e.kind}`)} : {e.name}
+            {pair(t(`history.${e.kind}`), e.name)}
             {e.count > 1 && <span className="font-normal text-soft"> {t("dialog.more", { n: e.count - 1 })}</span>}
           </p>
           <p className="flex min-w-0 items-center gap-1.5 text-xs text-soft" title={e.dir}>

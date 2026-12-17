@@ -159,7 +159,8 @@ test("démo : archive, recherche, analyse et corbeille", async ({ page, site }, 
   await deck(page).getByRole("button", { name: "Chercher dans les sous-dossiers" }).click();
   await expect(row(deck(page), "capture-02.png")).toContainText("Pictures/Captures");
 
-  await places(page, "Stockage");
+  await page.getByRole("banner").getByRole("button", { name: "Stockage" }).click();
+  await page.getByRole("button", { name: /^Analyser/ }).first().click();
   const usage = page.locator("[data-pane=usage]");
   await usage.getByRole("tab", { name: "Restes de jeux" }).click();
   await expect(usage.getByRole("listitem")).toHaveCount(1);
@@ -217,4 +218,36 @@ test("démo : script, droits et ajout à Steam", async ({ page, site }) => {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("dialog")).toBeHidden();
   }
+});
+
+test("démo : captures, sauvegardes, doublons et contenu d'une archive", async ({ page, site }, info) => {
+  await page.goto(`${site}demo/?lang=fr`);
+  await places(page, "Captures");
+  const shots = page.locator("[data-pane=screenshots]");
+  await expect.poll(() => shots.locator("img").first().evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(100);
+  await page.screenshot({ path: info.outputPath("captures.png") });
+
+  await places(page, "Jeux");
+  await page.locator("[data-pane=games]").getByRole("button", { name: "Actions : Turbo Comète" }).click();
+  await item(page, /^Sauvegardes/).click();
+  const box = page.getByRole("dialog");
+  await box.getByRole("button", { name: "Sauvegarder maintenant" }).click();
+  await expect(box.getByRole("button", { name: "Restaurer" }).first()).toBeVisible();
+  await page.screenshot({ path: info.outputPath("sauvegardes.png") });
+  await box.getByRole("button", { name: "Fermer", exact: true }).click();
+
+  await places(page, "Téléchargements");
+  await actions(page, "mods.zip");
+  await item(page, /contenu/i).click();
+  await page.getByRole("dialog").getByRole("checkbox").first().check();
+  await page.screenshot({ path: info.outputPath("archive.png") });
+  await page.getByRole("dialog").getByRole("button", { name: /^Extraire la sélection/ }).click();
+  await expect(deck(page).getByRole("button", { name: "Actions : mods", exact: true })).toBeVisible();
+
+  await page.getByRole("banner").getByRole("button", { name: "Stockage" }).click();
+  await page.getByRole("button", { name: /^Analyser/ }).first().click();
+  await page.getByRole("tab", { name: "Doublons" }).click();
+  await page.getByRole("button", { name: "Chercher les doublons" }).click();
+  await expect(page.getByText(/à récupérer/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("doublons.png") });
 });

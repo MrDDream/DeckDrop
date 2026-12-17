@@ -51,7 +51,7 @@ func (s *source) Read(b []byte) (int, error) {
 		if s.fatal != nil {
 			return 0, s.fatal
 		}
-		n, err := s.read(b)
+		n, err := s.read(s.j.slice(b))
 		if n > 0 {
 			s.at += int64(n)
 			s.j.moved.Add(int64(n))
@@ -63,7 +63,7 @@ func (s *source) Read(b []byte) (int, error) {
 					s.j.alive()
 				}
 			}
-			return n, nil
+			return n, s.j.slow(s.ctx, n)
 		}
 		if err == nil {
 			continue

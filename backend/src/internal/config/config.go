@@ -34,7 +34,11 @@ type Data struct {
 	// Scripts autorise l'exécution de scripts depuis la page, si le mot de passe est actif.
 	Scripts bool `json:"scripts,omitempty"`
 	// TrashDays vide la corbeille de ce qui y est depuis plus longtemps. 0 : jamais.
-	TrashDays    int       `json:"trash_days,omitempty"`
+	TrashDays int `json:"trash_days,omitempty"`
+	// Speed limite les échanges avec le réseau, en Mo/s. 0 : sans limite.
+	Speed int `json:"speed,omitempty"`
+	// SpeedGame n'applique cette limite que pendant un jeu.
+	SpeedGame    bool      `json:"speed_game,omitempty"`
 	PasswordSalt []byte    `json:"password_salt,omitempty"`
 	PasswordHash []byte    `json:"password_hash,omitempty"`
 	Sessions     []Session `json:"sessions,omitempty"`

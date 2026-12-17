@@ -8,8 +8,11 @@ export const MAX_TEXT = 5 * 1024 * 1024;
 const names =
   /\.(txt|text|md|markdown|log|json5?|jsonc|ya?ml|ini|inf|cfg|cnf|conf|config|properties|prefs|env|toml|xml|html?|svg|css|jsx?|tsx?|lua|py|sh|bash|zsh|fish|vdf|acf|desktop|service|rules|reg|bat|cmd|ps1|csv|tsv|srt|m3u8?|cue|lst|list|opt|rc|theme|gpl)$/i;
 
-/** Fichier que l'on ouvre d'office dans l'éditeur. L'absence d'extension est courante sous Linux. */
-export const looksText = (e: { name: string; size: number }) => e.size <= MAX_TEXT && (names.test(e.name) || !/[^.].*\./.test(e.name));
+/** L'absence d'extension est courante sous Linux. */
+export const isText = (name: string) => names.test(name) || !/[^.].*\./.test(name);
+
+/** Fichier que l'on ouvre d'office dans l'éditeur. */
+export const looksText = (e: { name: string; size: number }) => e.size <= MAX_TEXT && isText(e.name);
 
 /** Fichier que l'on peut essayer d'ouvrir : exclut ce qui n'est sûrement pas du texte. */
 export const maybeText = (e: { name: string; size: number }) =>
@@ -41,6 +44,20 @@ export function decodeText(bytes: Uint8Array): Decoded {
   // Fins de ligne mélangées : elles sont laissées telles quelles.
   const crlf = raw.includes("\r\n") && !/\r(?!\n)|(^|[^\r])\n/.test(raw);
   return { text: crlf ? raw.replaceAll("\r\n", "\n") : raw, encoding, bom: skip > 0, crlf };
+}
+
+/** Retire le caractère coupé en deux à la fin d'une lecture partielle. */
+export function wholeChars(bytes: Uint8Array): Uint8Array {
+  const [a, b] = bytes;
+  let end = bytes.length;
+  if ((a === 0xff && b === 0xfe) || (a === 0xfe && b === 0xff)) {
+    end -= end % 2;
+    const high = bytes[a === 0xff ? end - 1 : end - 2] ?? 0;
+    return bytes.subarray(0, high >= 0xd8 && high < 0xdc ? end - 2 : end);
+  }
+  let start = end - 1;
+  while (start > end - 4 && start > 0 && (bytes[start]! & 0xc0) === 0x80) start--;
+  return bytes.subarray(0, bytes[start]! >= 0xc0 ? start : end);
 }
 
 let legacy: Map<string, number> | undefined;

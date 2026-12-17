@@ -1,7 +1,8 @@
-import type { Favorite, Listing, Place, Remote, Session, SystemInfo, TrashItem, Usage, UsageItem } from "../src/api";
+import type { Favorite, Listing, Place, Remote, Session, Speed, SystemInfo, TrashItem, Usage, UsageItem } from "../src/api";
 import { notify } from "../src/ui";
 import { addGame, base, CARD, disks, games, HOME, join, launches, modeOf, NAS, NAS_START, parent, picture, Refusal, say, STEAM, type Node } from "./disk";
 import { cancel, checkFree, diskOf, forgetServer, freeName, history, jobs, onMoved, pause, relay, restore, retry, start, trash, type Spec } from "./jobs";
+import { archive, cover, duplicates, makeSave, restoreSave, saveFolder, saves, shots, speed, tree } from "./library";
 import { provide } from "./link";
 import { listScripts, readScript, startScript, stopScript, tellScript } from "./scripts";
 import { zip } from "./zip";
@@ -268,8 +269,22 @@ async function answer(method: string, path: string, query: URLSearchParams, body
     case "GET download": return partial(diskOf(src).get(where), headers.get("Range"));
     case "GET content": return readText(diskOf(src).get(where));
     case "PUT content": return writeText(src, where, body as BlobPart, headers.get("X-Content-Version"));
-    case "GET games": return action === "options" ? { options: launchOptions.get(id) ?? "" } : games();
+    case "GET speed": return speed;
+    case "PUT speed": {
+      const wanted = json<Speed>();
+      return Object.assign(speed, wanted, { active: wanted.limit > 0 && !wanted.game });
+    }
+    case "GET screenshots": return shots();
+    case "GET duplicates": case "POST duplicates": return duplicates(where, method === "POST");
+    case "GET tree": return tree(src, where);
+    case "POST archive": return archive(json<{ path: string }>().path);
+    case "DELETE games": return cover(id);
+    case "POST games": return path.endsWith("/restore") ? restoreSave(id, json<{ name: string }>().name) : makeSave(id, json<{ folders: string[] }>().folders);
+    case "GET games":
+      if (action === "saves") return path.endsWith("/folder") ? saveFolder(id, where) : saves(id);
+      return action === "options" ? { options: launchOptions.get(id) ?? "" } : games();
     case "PUT games":
+      if (action === "cover") return cover(id, body as Blob);
       launchOptions.set(id, json<{ options: string }>().options);
       return ok;
     case "POST mode": return chmod(json());

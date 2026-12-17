@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"deckdrop/internal/pace"
 	"deckdrop/internal/vfs"
 )
 
@@ -36,7 +37,7 @@ type ConflictError struct{ Names []string }
 func (e *ConflictError) Error() string { return "des éléments portent déjà ces noms" }
 
 type Spec struct {
-	Kind     string   `json:"kind"` // copy, move, trash, delete, extract, compress
+	Kind     string   `json:"kind"` // copy, move, sync, trash, delete, extract, compress
 	Src      string   `json:"src"`
 	Paths    []string `json:"paths"`
 	Dst      string   `json:"dst"`
@@ -44,6 +45,11 @@ type Spec struct {
 	Conflict string   `json:"conflict"`          // "", replace, rename ou skip
 	Name     string   `json:"name,omitempty"`    // archive à créer
 	Password Secret   `json:"password,omitzero"` // archive à extraire
+	// Only réduit le travail à ces chemins, relatifs à l'archive ou au dossier de départ.
+	// Il n'est pas renvoyé par l'API : la liste peut être très longue.
+	Only []string `json:"only,omitempty"`
+	// Base est le dossier de l'archive d'où vient la sélection : il n'est pas recréé.
+	Base string `json:"base,omitempty"`
 }
 
 // Secret est lu dans une demande mais jamais réécrit : ni dans le journal, ni dans une
@@ -101,6 +107,8 @@ type job struct {
 	log                            *journal
 	restored                       bool
 	listed                         map[string][]vfs.Entry // dossiers déjà lus, voir room
+	choose                         sync.Once
+	chosen                         *selection // voir Only
 
 	active atomic.Bool  // a sa place parmi les travaux qui avancent
 	heard  atomic.Int64 // dernier octet reçu
@@ -126,6 +134,10 @@ type Options struct {
 	Forget func(Spec)
 	// Moved est appelé pour chaque élément entièrement déplacé.
 	Moved func(src, from, dst, to string)
+	// Pace limite le débit des copies qui passent par le réseau. Absent : aucune limite.
+	Pace *pace.Limiter
+	// Local indique une source qui ne passe pas par le réseau.
+	Local func(source string) bool
 }
 
 type Manager struct {
@@ -267,16 +279,19 @@ func (m *Manager) Retry(id string, password Secret) error {
 }
 
 func (m *Manager) check(ctx context.Context, s *Spec) error {
-	if len(s.Paths) == 0 || !slices.Contains([]string{"copy", "move", "trash", "delete", "extract", "compress"}, s.Kind) ||
+	if len(s.Paths) == 0 || !slices.Contains([]string{"copy", "move", "sync", "trash", "delete", "extract", "compress"}, s.Kind) ||
 		!slices.Contains([]string{"", "replace", "rename", "skip"}, s.Conflict) {
 		return ErrRequest
+	}
+	if err := s.checkOnly(); err != nil {
+		return err
 	}
 	for i, p := range s.Paths {
 		clean, err := vfs.Clean(p)
 		if err != nil {
 			return err
 		}
-		if clean == "/" {
+		if clean == "/" && s.Kind != "sync" { // on ne fait qu'y lire
 			return vfs.ErrProtected
 		}
 		s.Paths[i] = clean
@@ -313,7 +328,7 @@ func (m *Manager) check(ctx context.Context, s *Spec) error {
 		Movable(string) (string, error)
 	}); ok {
 		check := d.Movable
-		if s.Kind == "copy" || s.Kind == "extract" || s.Kind == "compress" {
+		if s.Kind == "copy" || s.Kind == "sync" || s.Kind == "extract" || s.Kind == "compress" {
 			check = d.Locate
 		}
 		for i, p := range s.Paths {
@@ -351,6 +366,12 @@ func (m *Manager) check(ctx context.Context, s *Spec) error {
 		}
 		if _, err := dst.Stat(ctx, target); err == nil && s.Conflict == "" {
 			return &ConflictError{[]string{s.Name}}
+		}
+		return nil
+	}
+	if s.Kind == "sync" {
+		if s.Src == s.Dst && (vfs.Within(s.Dir, s.Paths[0]) || vfs.Within(s.Paths[0], s.Dir)) {
+			return fmt.Errorf("%w : un dossier contient l'autre", ErrRequest)
 		}
 		return nil
 	}
@@ -433,6 +454,7 @@ func (j *job) forget() {
 
 func (j *job) snapshot() Job {
 	out := j.Job
+	out.Only, out.Base = nil, ""
 	out.Errors, out.Renamed = slices.Clone(out.Errors), slices.Clone(out.Renamed)
 	out.Files, out.FilesDone, out.Bytes, out.BytesDone, out.Skipped = j.files.Load(), j.filesDone.Load(), j.bytes.Load(), j.moved.Load(), j.skipped.Load()
 	if !out.State.over() {
@@ -727,7 +749,12 @@ type task struct {
 // quelque chose reste à réessayer.
 func (j *job) transfer(ctx context.Context, src, dst vfs.FS, p string, workers int) (clean bool, err error) {
 	target := j.log.item(p).target // déjà choisie par un essai précédent
-	root, err := j.stat(ctx, src, p)
+	root, err := vfs.Entry{Name: path.Base(p), Path: p, Dir: true}, error(nil)
+	if j.Kind == "sync" {
+		target = j.Dir // le contenu va dans ce dossier, pas dans un sous-dossier
+	} else {
+		root, err = j.stat(ctx, src, p)
+	}
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) && j.Kind == "move" && target != "" {
 			if _, err := j.stat(ctx, dst, target); err == nil {
@@ -815,6 +842,9 @@ func (j *job) transfer(ctx context.Context, src, dst vfs.FS, p string, workers i
 			return nil
 		}
 		for _, c := range children {
+			if !j.wants(p, c) {
+				continue
+			}
 			if err := walk(c, path.Join(to, c.Name)); err != nil {
 				return err
 			}
@@ -823,6 +853,9 @@ func (j *job) transfer(ctx context.Context, src, dst vfs.FS, p string, workers i
 	}
 	if err := walk(root, target); err != nil {
 		return false, err
+	}
+	if j.Kind == "sync" {
+		dirs = dirs[1:] // le dossier d'arrivée existe déjà
 	}
 	for _, d := range dirs {
 		err := j.insist(ctx, func() error { return dst.Mkdir(ctx, d.to) })
@@ -1034,6 +1067,27 @@ func free(ctx context.Context, f vfs.FS, target string, dir bool) (string, error
 	return "", fs.ErrExist
 }
 
+// slow retient un travail qui passe par le réseau quand un débit maximal est choisi.
+func (j *job) slow(ctx context.Context, n int) error {
+	if !j.network() {
+		return nil
+	}
+	return j.manager.Pace.Wait(ctx, n)
+}
+
+// slice raccourcit une lecture limitée : de petits pas donnent un débit régulier.
+func (j *job) slice(b []byte) []byte {
+	if len(b) > pace.Piece && j.network() && j.manager.Pace.Rate() > 0 {
+		return b[:pace.Piece]
+	}
+	return b
+}
+
+func (j *job) network() bool {
+	o := j.manager.Options
+	return o.Pace != nil && o.Local != nil && !(o.Local(j.Src) && o.Local(j.Dst))
+}
+
 // counter suit l'extraction d'un fichier, et l'interrompt à l'annulation ou en pause.
 type counter struct {
 	ctx  context.Context
@@ -1049,8 +1103,11 @@ func (c *counter) Read(b []byte) (int, error) {
 	if err := c.j.gate(c.ctx); err != nil {
 		return 0, err
 	}
-	n, err := c.r.Read(b)
+	n, err := c.r.Read(c.j.slice(b))
 	c.j.moved.Add(int64(n))
 	c.sent += int64(n)
+	if wait := c.j.slow(c.ctx, n); err == nil {
+		err = wait
+	}
 	return n, err
 }

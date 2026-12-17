@@ -66,6 +66,7 @@ type Analyzer struct {
 	library *games.Library
 	mu      sync.Mutex
 	scans   map[string]*scan
+	hunt    *hunt // dernière recherche de doublons
 }
 
 func New(f *files.Files, l *games.Library) *Analyzer {

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"deckdrop/internal/auth"
+	"deckdrop/internal/clips"
 	"deckdrop/internal/diag"
 	"deckdrop/internal/favorites"
 	"deckdrop/internal/files"
@@ -28,8 +29,11 @@ import (
 	"deckdrop/internal/inhibit"
 	"deckdrop/internal/jobs"
 	"deckdrop/internal/netinfo"
+	"deckdrop/internal/pace"
 	"deckdrop/internal/prefs"
 	"deckdrop/internal/remote"
+	"deckdrop/internal/running"
+	"deckdrop/internal/saves"
 	"deckdrop/internal/script"
 	"deckdrop/internal/steam"
 	"deckdrop/internal/system"
@@ -75,9 +79,16 @@ type API struct {
 	// ScriptsOn est l'option du plugin ; voir ScriptsAllowed pour le droit réel.
 	ScriptsOn func() bool
 	Steam     *steam.Client
+	Running   *running.Games
+	Saves     *saves.Store
+	// Pace limite les échanges avec le réseau, selon Speed : débit en Mo/s, seulement en jeu ou non.
+	Pace     *pace.Limiter
+	Speed    func() (limit int, game bool)
+	SetSpeed func(limit int, game bool) error
 
 	chunks   chan struct{} // borne la mémoire utilisée par les morceaux
 	relays   relays
+	reels    reels
 	finished finished
 	batches  sync.Mutex
 	saving   sync.Mutex // un enregistrement de l'éditeur à la fois
@@ -117,6 +128,10 @@ func (a *API) Handler() http.Handler {
 	private.HandleFunc("PUT /api/trash/auto", a.trashAutoSet)
 	private.HandleFunc("GET /api/search", a.search)
 	private.HandleFunc("GET /api/usage", a.usage)
+	private.HandleFunc("GET /api/duplicates", a.duplicates(false))
+	private.HandleFunc("POST /api/duplicates", a.duplicates(true))
+	private.HandleFunc("GET /api/tree", a.tree)
+	private.HandleFunc("POST /api/archive", a.archive)
 	private.HandleFunc("GET /api/report", a.report)
 	private.HandleFunc("GET /api/favorites", a.favoriteList)
 	private.HandleFunc("POST /api/favorites", a.favoriteSet)
@@ -133,6 +148,12 @@ func (a *API) Handler() http.Handler {
 	private.HandleFunc("GET /api/games/{id}/options", a.gameOptions)
 	private.HandleFunc("PUT /api/games/{id}/options", a.setGameOptions)
 	private.HandleFunc("GET /api/games/{id}/cover", a.gameImage("cover"))
+	private.HandleFunc("PUT /api/games/{id}/cover", a.coverSet)
+	private.HandleFunc("DELETE /api/games/{id}/cover", a.coverClear)
+	private.HandleFunc("GET /api/games/{id}/saves", a.savesLook)
+	private.HandleFunc("GET /api/games/{id}/saves/folder", a.savesFolder)
+	private.HandleFunc("POST /api/games/{id}/saves", a.savesMake)
+	private.HandleFunc("POST /api/games/{id}/saves/restore", a.savesRestore)
 	private.HandleFunc("GET /api/games/{id}/icon", a.gameImage("icon"))
 	private.HandleFunc("POST /api/uploads", a.uploadBegin)
 	private.HandleFunc("POST /api/uploads/batch", a.uploadBatch)
@@ -140,6 +161,11 @@ func (a *API) Handler() http.Handler {
 	private.HandleFunc("POST /api/uploads/{id}/finish", a.uploadFinish)
 	private.HandleFunc("DELETE /api/uploads/{id}", a.uploadCancel)
 	private.HandleFunc("POST /api/logout", a.logout)
+	private.HandleFunc("GET /api/devices", a.deviceList)
+	private.HandleFunc("DELETE /api/devices/{id}", a.deviceForget)
+	private.HandleFunc("GET /api/speed", a.speedGet)
+	private.HandleFunc("PUT /api/speed", a.speedSet)
+	private.HandleFunc("GET /api/screenshots", a.screenshots)
 	private.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		fail(w, http.StatusNotFound, "not_found", "adresse inconnue")
 	})
@@ -314,9 +340,13 @@ func (a *API) receive(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 		return nil, false
 	}
 	// Une connexion figée ne doit pas retenir une place indéfiniment.
-	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(2 * time.Minute))
+	limit := 2 * time.Minute
+	if a.Pace.Rate() > 0 {
+		limit = 15 * time.Minute // lent parce qu'on l'a demandé
+	}
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(limit))
 	data := make([]byte, r.ContentLength)
-	if _, err := io.ReadFull(r.Body, data); err != nil {
+	if _, err := io.ReadFull(a.Pace.Reader(r.Context(), r.Body), data); err != nil {
 		fail(w, http.StatusBadRequest, "interrupted", "morceau incomplet")
 		return nil, false
 	}
@@ -419,12 +449,21 @@ func classify(err error) (int, string, error) {
 		{script.ErrUnknown, http.StatusNotFound, "script_gone"},
 		{script.ErrEnded, http.StatusConflict, "script_ended"},
 		{script.ErrVisible, http.StatusConflict, "script_visible"},
+		{saves.ErrNothing, http.StatusBadRequest, "no_saves"},
+		{saves.ErrArchive, http.StatusBadRequest, "bad_save"},
+		{clips.ErrFormat, http.StatusUnsupportedMediaType, "bad_clip"},
+		{saves.ErrMissing, http.StatusConflict, "game_missing"},
+		{saves.ErrPlaying, http.StatusConflict, "playing"},
+		{saves.ErrRoom, http.StatusInsufficientStorage, "no_space"},
 		{steam.ErrSilent, http.StatusGatewayTimeout, "steam_silent"},
 		{steam.ErrFailed, http.StatusBadGateway, "steam_failed"},
 		{trash.ErrUnavailable, http.StatusConflict, "no_trash"},
 		{prefs.ErrInvalid, http.StatusBadRequest, "bad_request"},
 		{history.ErrInvalid, http.StatusBadRequest, "bad_request"},
 		{favorites.ErrFull, http.StatusConflict, "too_many_favorites"},
+		{jobs.ErrEncrypted, http.StatusConflict, "archive_locked"},
+		{jobs.ErrPassword, http.StatusForbidden, "archive_password"},
+		{jobs.ErrArchive, http.StatusBadRequest, "bad_archive"},
 		{jobs.ErrRequest, http.StatusBadRequest, "bad_job"},
 		{remote.ErrUnknown, http.StatusNotFound, "unknown_remote"},
 		{remote.ErrInvalid, http.StatusBadRequest, "bad_remote"},

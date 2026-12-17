@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Columns3, History, LoaderCircle, LogOut, Menu, Settings as Gear } from "lucide-react";
+import { Columns3, History, LoaderCircle, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings as Gear } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { api, post, type Session, type StoragePart, type SystemInfo, type Volume } from "./api";
 import { client } from "./client";
 import { formatSize, pair, t, type Key } from "./i18n";
 import { HistoryDialog } from "./HistoryDialog";
 import { Logo, Wordmark } from "./Logo";
+import { toggleSide, useSide } from "./settings";
 import { SettingsDialog } from "./SettingsDialog";
 import { Transfers } from "./Transfers";
 import { openFromMenu } from "./panes";
@@ -22,6 +23,7 @@ export function TopBar({ session, onMenu, onAddPane }: { session: Session; onMen
     queryFn: () => api<SystemInfo>("system"),
     refetchInterval: (q) => (q.state.data?.computing ? 1500 : 30_000),
   }).data;
+  const side = useSide();
   const logout = async () => {
     await post("logout").catch(() => {});
     await client.invalidateQueries({ queryKey: ["session"] });
@@ -29,6 +31,7 @@ export function TopBar({ session, onMenu, onAddPane }: { session: Session; onMen
   return (
     <header className="relative bg-panel z-30 flex items-center gap-2 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] md:h-16 md:rounded-card md:px-4 md:py-0">
       <IconButton label={t("nav.menu")} icon={Menu} onClick={onMenu} className="md:hidden" />
+      <IconButton label={t(side ? "nav.hide" : "nav.show")} icon={side ? PanelLeftClose : PanelLeftOpen} aria-expanded={side} onClick={toggleSide} className="-ml-1 max-md:hidden" />
       <Logo className="h-8 shrink-0" />
       <div className="mr-2 hidden leading-tight sm:block">
         <Wordmark className="my-1 h-3" />

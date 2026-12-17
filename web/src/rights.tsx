@@ -2,7 +2,7 @@ import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { errorCode, post, type Entry } from "./api";
 import { client, refreshAll } from "./client";
-import { errorText, t } from "./i18n";
+import { errorText, pair, t } from "./i18n";
 import { Button, Dialog, notify, openDialog } from "./ui";
 
 /** Droits des fichiers du Deck : neuf cases, comme « chmod ». */
@@ -34,6 +34,8 @@ function RightsDialog({ entries, close }: { entries: Entry[]; close: () => void 
       const { failed } = await post<{ failed: number }>("mode", { paths: entries.map((e) => e.path), on: mask(true), off: mask(false), deep: deep && folder });
       if (failed) notify(t("rights.failed", { n: failed }), true);
       await client.invalidateQueries({ queryKey: ["files"] }); // rouvrir la fenêtre montre les nouveaux droits
+      // Un transfert qui finit au même moment remplace cette lecture par la sienne : l'attendre aussi.
+      await client.refetchQueries({ queryKey: ["files"], predicate: (q) => q.state.fetchStatus === "fetching" }, { cancelRefetch: false });
       close();
     } catch (e) {
       setError(errorText(errorCode(e)));
@@ -61,7 +63,7 @@ function RightsDialog({ entries, close }: { entries: Entry[]; close: () => void 
                   <td key={right} className="text-center">
                     <input
                       type="checkbox"
-                      aria-label={`${t(person)} : ${t(right)}`}
+                      aria-label={pair(t(person), t(right))}
                       checked={on ?? false}
                       ref={(box) => void (box && (box.indeterminate = on === undefined))}
                       onChange={() => setGrid(grid.map((v, k) => (k === i ? !v : v)))}

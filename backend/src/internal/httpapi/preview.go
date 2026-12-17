@@ -35,7 +35,15 @@ func (a *API) preview(w http.ResponseWriter, r *http.Request) {
 	// Un SVG ouvert seul dans un onglet ne doit pas pouvoir exécuter de script ici.
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:")
 	w.Header().Set("Content-Type", kind)
-	http.ServeContent(w, r, "", e.Modified, content)
+	http.ServeContent(w, r, "", e.Modified, a.paced(r, content))
+}
+
+// paced applique la limite de vitesse à un contenu dont on peut demander une partie.
+func (a *API) paced(r *http.Request, content io.ReadSeeker) io.ReadSeeker {
+	return struct {
+		io.Reader
+		io.Seeker
+	}{a.Pace.Reader(r.Context(), content), content}
 }
 
 // openContent ouvre un fichier du Deck ou d'un serveur, ou répond lui-même à l'erreur.
@@ -44,6 +52,12 @@ func (a *API) openContent(w http.ResponseWriter, r *http.Request, source, p stri
 	if err != nil {
 		failSource(w, source, err)
 		return vfs.Entry{}, nil, false
+	}
+	if e, movie, err := a.movie(source, p); err != nil {
+		failWith(w, err)
+		return e, nil, false
+	} else if movie != nil {
+		return e, movie.Reader(), true
 	}
 	e, err := f.Stat(r.Context(), p)
 	if err == nil && e.Dir {

@@ -20,7 +20,7 @@ const (
 var ErrInvalid = errors.New("transfert invalide")
 
 type Entry struct {
-	Kind   string    `json:"kind"`  // copy, move, trash, delete, extract, compress ou upload
+	Kind   string    `json:"kind"`  // copy, move, trash, delete, extract, compress, sync ou upload
 	Name   string    `json:"name"`  // premier élément
 	Count  int       `json:"count"` // nombre d'éléments choisis
 	Src    string    `json:"src"`
@@ -56,7 +56,7 @@ func (s *Store) List() []Entry {
 }
 
 func (s *Store) Add(e Entry) error {
-	if !slices.Contains([]string{"copy", "move", "trash", "delete", "extract", "compress", "upload"}, e.Kind) ||
+	if !slices.Contains([]string{"copy", "move", "trash", "delete", "extract", "compress", "sync", "upload"}, e.Kind) ||
 		!slices.Contains([]string{"done", "partial", "failed", "cancelled"}, e.State) ||
 		e.Files < 0 || e.Bytes < 0 || e.Millis < 0 || e.Count < 0 {
 		return ErrInvalid

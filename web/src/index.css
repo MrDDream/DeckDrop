@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @source "."; /* la démo publique a une autre racine */
 
+/* Taille d'affichage « Petite », choisie sur cet appareil. */
+@custom-variant small (&:where([data-size="small"] *));
+
 @theme {
   --color-ink: var(--ink);
   --color-panel: var(--panel);
@@ -19,6 +22,7 @@
 }
 
 :root {
+  --tile: 1;
   color-scheme: dark;
   --ink: #0a0b0c;
   --panel: #141517;
@@ -40,6 +44,14 @@
   --fill: #3a3d43;
   --main: #f1f2f4;
   --on-main: #141517;
+}
+
+[data-size="small"] {
+  --tile: 0.62;
+}
+
+[data-size="large"] {
+  --tile: 1.5;
 }
 
 [data-theme="light"] {

@@ -26,6 +26,7 @@ const (
 	freeTries   = 5
 	maxDelay    = 5 * time.Minute
 	MinPassword = 6
+	seenPeriod  = time.Hour
 )
 
 var (
@@ -237,7 +238,7 @@ func (a *Auth) Valid(token string) bool {
 	if i < 0 || now.Sub(sessions[i].Seen) > sessionLife {
 		return false
 	}
-	if now.Sub(sessions[i].Seen) > 24*time.Hour { // évite d'écrire à chaque requête
+	if now.Sub(sessions[i].Seen) > seenPeriod { // évite d'écrire à chaque requête
 		_ = a.store.Update(func(d *config.Data) {
 			if j := slices.IndexFunc(d.Sessions, same); j >= 0 {
 				d.Sessions[j].Seen = now
@@ -248,10 +249,41 @@ func (a *Auth) Valid(token string) bool {
 }
 
 func (a *Auth) Logout(token string) error {
-	key := fingerprint(token)
-	return a.store.Update(func(d *config.Data) {
-		d.Sessions = slices.DeleteFunc(d.Sessions, func(s config.Session) bool { return s.Hash == key })
-	})
+	return a.forget(func(s config.Session) bool { return s.Hash == fingerprint(token) })
+}
+
+func (a *Auth) forget(which func(config.Session) bool) error {
+	return a.store.Update(func(d *config.Data) { d.Sessions = slices.DeleteFunc(d.Sessions, which) })
+}
+
+// Device est un navigateur connecté. ID ne permet pas de retrouver son jeton.
+type Device struct {
+	ID      string    `json:"id"`
+	Agent   string    `json:"agent"`
+	Seen    time.Time `json:"seen"`
+	Current bool      `json:"current"` // celui qui demande la liste
+}
+
+const idLength = 16
+
+// Devices liste les navigateurs connectés, les plus récents d'abord. token est celui du demandeur.
+func (a *Auth) Devices(token string) []Device {
+	own, out := fingerprint(token), []Device{}
+	for _, s := range a.store.Get().Sessions {
+		if a.now().Sub(s.Seen) <= sessionLife {
+			out = append(out, Device{s.Hash[:idLength], s.Agent, s.Seen, s.Hash == own})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Device) int { return b.Seen.Compare(a.Seen) })
+	return out
+}
+
+// Disconnect déconnecte un seul navigateur.
+func (a *Auth) Disconnect(id string) error {
+	if len(id) != idLength {
+		return nil
+	}
+	return a.forget(func(s config.Session) bool { return strings.HasPrefix(s.Hash, id) })
 }
 
 func derive(password string, salt []byte) ([]byte, error) {

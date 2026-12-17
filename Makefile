@@ -59,6 +59,7 @@ demo: web
 		-v $(CURDIR)/backend/out/deckdropd-demo:/demo/deckdropd:ro \
 		-v $(CURDIR)/scripts/demo.mjs:/demo/demo.mjs:ro \
 		-v $(CURDIR)/scripts/demo.webm:/demo/demo.webm:ro \
+		-v $(CURDIR)/backend/src/internal/clips/testdata/fg_620_20260102_030405:/demo/clip:ro \
 		-v $(CURDIR)/out/demo:/demo/panneau:ro \
 		node:24-slim node /demo/demo.mjs
 

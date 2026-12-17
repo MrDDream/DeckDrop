@@ -1,4 +1,4 @@
-import { ChartPie, ChevronDown, Cloud, Gamepad2, Laptop, Plus, Search, Server, Star, Trash2, X, type LucideIcon } from "lucide-react";
+import { Camera, ChartPie, ChevronDown, Cloud, Gamepad2, Laptop, Plus, Search, Server, Star, Trash2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { sourceName } from "./actions";
 import { remotes } from "./client";
@@ -9,6 +9,7 @@ import { below, IconButton, openMenu, type MenuItem } from "./ui";
 
 export function locLook(loc: Loc): { name: string; icon: LucideIcon } {
   if (loc.kind === "games") return { name: t("place.games"), icon: Gamepad2 };
+  if (loc.kind === "screenshots") return { name: t("shots.title"), icon: Camera };
   if (loc.kind === "favorites") return { name: t("place.favorites"), icon: Star };
   if (loc.kind === "trash") return { name: t("place.trash"), icon: Trash2 };
   if (loc.kind === "usage") return { name: t("place.usage"), icon: ChartPie };
@@ -23,6 +24,7 @@ export function sourceMenu(pick: (loc: Loc) => void, current?: Loc): (MenuItem |
     { kind: "local", path: "/" },
     { kind: "files", src: DECK, path: "" },
     { kind: "games" },
+    { kind: "screenshots" },
     { kind: "favorites" },
     ...remotes().map((r): Loc => ({ kind: "files", src: r.id, path: "" })),
     { kind: "usage", path: "" },

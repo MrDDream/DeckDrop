@@ -41,7 +41,7 @@ func (l *Log) Lines() []string {
 
 var (
 	quoted  = regexp.MustCompile(`"[^"]*"|«[^»]*»`)
-	subject = regexp.MustCompile(`(^|\s)(copy|move|extract|compress|trash|delete) .*? : `)
+	subject = regexp.MustCompile(`(^|\s)(copy|sync|move|extract|compress|trash|delete) .*? : `)
 	address = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://\S+`)
 	// Un chemin peut contenir des espaces : tout part jusqu'au « : » suivant.
 	route  = regexp.MustCompile(`(^|[\s(=,])/[^:\n]*`)

@@ -7,15 +7,20 @@ import (
 	"strings"
 )
 
-// App renvoie le numéro Steam d'un jeu de la bibliothèque, et s'il vient de Steam.
-func (l *Library) App(id string) (app uint32, steam, ok bool) {
+// Get retrouve un jeu de la bibliothèque.
+func (l *Library) Get(id string) (Game, bool) {
 	for _, g := range l.List() {
 		if g.ID == id {
-			n, err := strconv.ParseUint(id[strings.LastIndexByte(id, '-')+1:], 10, 32)
-			return uint32(n), g.Steam, err == nil
+			return g, true
 		}
 	}
-	return 0, false, false
+	return Game{}, false
+}
+
+// App est le numéro Steam du jeu.
+func (g Game) App() uint32 {
+	n, _ := strconv.ParseUint(g.ID[strings.LastIndexByte(g.ID, '-')+1:], 10, 32)
+	return uint32(n)
 }
 
 // Shortcut cherche le jeu non Steam qui lance déjà exe. apps contient quelques jeux connus,

@@ -2,6 +2,7 @@ import type { Entry, Game, HistoryEntry } from "../src/api";
 import { language } from "../src/settings";
 import film from "../../scripts/demo.webm?url";
 import { landscape, melody } from "./art";
+import { pdf } from "./pdf";
 
 // Faux disques, en mémoire seulement. Les gros fichiers n'ont qu'une taille annoncée.
 
@@ -112,6 +113,8 @@ Quelques idées :
 - Mets un fichier à la corbeille, puis restaure-le.
 - Modifie ce texte et enregistre avec Ctrl S.
 - Ouvre l'onglet Jeux et passe-le en liste.
+- Clic droit sur un jeu : copie ses sauvegardes, ou change sa jaquette.
+- Compare le dossier Captures du Deck avec celui du NAS.
 `,
   `Welcome to the DeckDrop demo!
 
@@ -125,6 +128,8 @@ A few ideas:
 - Move a file to the trash, then restore it.
 - Edit this text and save it with Ctrl S.
 - Open Games and switch it to a list.
+- Right-click a game: back up its saves, or change its cover.
+- Compare the Captures folder on the Deck with the one on the NAS.
 `));
 add(deck, `${downloads}/${say("sauvegarde-complète", "full-backup")}.img`, 700 * MB);
 add(deck, `${downloads}/animation.webm`, { size: 214_173, data: film });
@@ -140,6 +145,11 @@ add(deck, `${downloads}/${say("Puits sans fond", "Bottomless Well")}/${say("Puit
 add(deck, `${HOME}/Desktop/${say("Retour au mode Jeu", "Return to Gaming Mode")}.desktop`, "[Desktop Entry]\nType=Application\n");
 add(deck, `${HOME}/Documents/${say("liste de jeux", "game list")}.md`, say("# À finir\n\n- Les Brumes d'Orval\n- Station Polaire 7\n", "# To finish\n\n- Mists of Orval\n- Polar Station 7\n"));
 [280, 20, 95, 170, 330, 45].forEach((hue, i) => add(deck, `${HOME}/Pictures/Captures/capture-0${i + 1}.png`, blob(landscape(hue, 640, 400))));
+add(deck, `${HOME}/Documents/guide.pdf`, blob(pdf([
+  say("Guide de la démo|Ce PDF s'ouvre sans être téléchargé.|Les boutons du bas agrandissent la page.", "Demo guide|This PDF opens without being downloaded.|The buttons below zoom in on the page.").split("|"),
+  say("Deuxième page|Les pages se dessinent quand on s'en approche.", "Second page|Pages are drawn as you get near them.").split("|"),
+])));
+add(deck, `${HOME}/Documents/${say("copie de mods", "copy of mods")}.zip`, { size: 18 * MB, inside: { "textures/hd.pak": 17 * MB } });
 add(deck, `${HOME}/Pictures/Captures/clip.webm`, { size: 214_173, data: film });
 add(deck, `${HOME}/Emulation/roms/snes/${say("aventure", "adventure")}.sfc`, 2 * MB);
 add(deck, `${HOME}/Emulation/saves/${say("aventure", "adventure")}.srm`, 8192);
@@ -149,6 +159,9 @@ for (const dir of ["/etc", "/tmp", "/usr", "/var"]) deck.put(dir, { dir: true, s
 
 add(nas, `${NAS_START}/${say("Films/Vacances à la mer", "Movies/Holiday by the Sea")}.mkv`, { size: 890 * MB, shown: film });
 ["2026-06", "2026-08"].forEach((month, i) => [150, 240, 30].forEach((hue, n) => add(nas, `${NAS_START}/Photos/${month}/photo-${n + 1}.png`, blob(landscape(hue + i * 60, 640, 420)))));
+// Une partie des captures est déjà sur le NAS : la comparaison montre ce qui manque.
+for (const i of [1, 2, 3]) nas.put(`${NAS_START}/Photos/Captures/capture-0${i}.png`, { ...deck.get(`${HOME}/Pictures/Captures/capture-0${i}.png`) });
+nas.put(`${NAS_START}/Photos/Captures/capture-04.png`, { dir: false, modified: Date.now() - 60 * 86400e3, ...blob(landscape(200, 320, 200)) });
 add(nas, `${NAS_START}/${say("Sauvegardes", "Backups")}/deck-2026-11.tar.gz`, 310 * MB);
 add(nas, `${NAS_START}/${say("Musique", "Music")}/${say("répétition", "rehearsal")}.wav`, blob(melody()));
 add(nas, `${NAS_START}/${say("lisez-moi", "readme")}.txt`, say("Ce NAS est fictif, comme le reste de la démo.\n", "This NAS is made up, like the rest of the demo.\n"));
@@ -163,32 +176,48 @@ const titles: [number, string, number, number | undefined, boolean?, boolean?][]
   [9200010, say("Rivages", "Shorelines"), 5.2, undefined, false, true], [9200020, say("Le Phare", "The Lighthouse"), 0.8, 220, false, true],
 ];
 const pictures = new Map<string, Blob>();
+const covers = new Map<string, number>(); // date de la dernière jaquette choisie
 const library = titles.map(([id, name, size, hue, card, outside]) => {
   const dir = name.replace(/[:&]/g, "").replace(/ +/g, " ");
   const install = outside ? `${HOME}/Games/${dir}` : `${card ? `${CARD}/steamapps` : STEAM}/common/${dir}`;
   const prefix = `${STEAM}/compatdata/${id}`;
   add(deck, `${install}/${outside ? dir : "game"}.exe`, 40 * MB);
   add(deck, `${install}/data/textures.pak`, size * GB - 40 * MB);
-  add(deck, `${prefix}/pfx/drive_c/users/steamuser/Documents/${say("sauvegarde", "save")}.sav`, 40_000);
+  add(deck, `${prefix}/pfx/drive_c/users/steamuser/Documents/${dir}/${say("sauvegarde", "save")}.sav`, 40_000);
   if (hue !== undefined) pictures.set(`${id}/cover`, landscape(hue, 300, 450)).set(`${id}/icon`, landscape(hue, 64, 64));
-  return { id: String(id), name, size: size * GB, outside: !!outside, install, prefix };
+  // Quelques captures d'écran, rangées comme le fait Steam.
+  for (let i = 0; i < (hue === undefined ? 0 : (id / 10) % 4); i++) add(deck, `${parent(STEAM)}/userdata/1/760/remote/${id}/screenshots/20261${i}0${1 + (id / 10) % 8}200000_1.png`, { ...blob(landscape(hue! + i * 35, 480, 300)), modified: Date.now() - ((id / 10) % 8 + i * 9) * 86400e3 });
+  // Une vidéo enregistrée avec Steam, pour deux jeux.
+  if (id === 9100020 || id === 9100050) add(deck, `${parent(STEAM)}/userdata/1/gamerecordings/clips/clip_${id}_20261120_191500.webm`, { size: 214_173, data: film, modified: Date.now() - (id / 10 % 8) * 86400e3 });
+  return { id: String(id), name, size: size * GB, outside: !!outside, install, prefix, card: !!card };
 });
 
 // Reste d'un jeu désinstallé, pour l'analyse du stockage.
 add(deck, `${STEAM}/compatdata/9300010/pfx/drive_c/users/steamuser/Documents/${say("vieille partie", "old game")}.sav`, 1.3 * GB);
 
 export const picture = (id: string, which: string) => pictures.get(`${id}/${which}`);
+export const gameAt = (id: string) => library.find((g) => g.id === id);
+
+const originals = new Map(pictures);
+/** Sans image, remet celle d'origine. */
+export function setCover(id: string, image?: Blob) {
+  const key = `${id}/cover`;
+  const next = image ?? originals.get(key);
+  if (next) pictures.set(key, next);
+  else pictures.delete(key);
+  covers.set(id, Date.now());
+}
 
 /** Jeu ajouté depuis un fichier, comme le ferait Steam. */
 export const launches = (path: string) => library.find((g) => g.outside && path.startsWith(`${g.install}/`));
 export function addGame(name: string, path: string) {
   const id = `${9400000 + library.length}`;
-  library.push({ id, name, size: deck.weigh(parent(path)).bytes, outside: true, install: parent(path), prefix: `${STEAM}/compatdata/${id}` });
+  library.push({ id, name, size: deck.weigh(parent(path)).bytes, outside: true, install: parent(path), prefix: `${STEAM}/compatdata/${id}`, card: path.startsWith(CARD) });
 }
 
 export function games(): Game[] {
-  return library.filter((g) => deck.nodes.has(g.install)).map((g) => ({
-    id: g.id, name: g.name, steam: !g.outside, size: Math.round(g.size), wide: false, cover: pictures.has(`${g.id}/cover`), icon: pictures.has(`${g.id}/icon`),
+  return library.filter((g) => deck.nodes.has(g.install)).map((g, i) => ({
+    played: new Date(Date.now() - i * 25 * 3600e3).toISOString(), card: g.card, art: covers.get(g.id), id: g.id, name: g.name, steam: !g.outside, size: Math.round(g.size), wide: false, cover: pictures.has(`${g.id}/cover`), icon: pictures.has(`${g.id}/icon`),
     folders: [
       { id: "install" as const, path: g.install },
       { id: "data" as const, path: `${g.prefix}/pfx/drive_c/users/steamuser` },

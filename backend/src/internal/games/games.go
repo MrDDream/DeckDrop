@@ -26,15 +26,18 @@ type Game struct {
 	Size    int64     `json:"size"`
 	Played  time.Time `json:"played"`
 	Cover   bool      `json:"cover"`
-	Wide    bool      `json:"wide"` // jaquette horizontale, faute de mieux
-	Icon    bool      `json:"icon"` // petite image carrée
+	Wide    bool      `json:"wide"`          // jaquette horizontale, faute de mieux
+	Icon    bool      `json:"icon"`          // petite image carrée
+	Art     int64     `json:"art,omitempty"` // change avec la jaquette : le navigateur garde l'ancienne sinon
+	Card    bool      `json:"card"`          // sur une carte SD ou un disque externe
 	Folders []Folder  `json:"folders"`
 	// La taille d'un jeu non Steam arrive après un premier calcul.
 	Measuring bool `json:"measuring,omitempty"`
 
-	cover string
-	icon  string
-	dir   string // dossier à mesurer
+	cover   string
+	icon    string
+	program string // ce que lance un jeu non Steam
+	dir     string // dossier à mesurer
 }
 
 type Library struct {
@@ -139,8 +142,9 @@ func (l *Library) List() []Game {
 		}
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
-	images := map[string]string{}
-	for _, g := range out {
+	images, volumes := map[string]string{}, l.files.Volumes()
+	for i, g := range out {
+		out[i].Card = len(g.Folders) > 0 && g.Folders[0].ID == "install" && slices.ContainsFunc(volumes, func(v string) bool { return vfs.Within(g.Folders[0].Path, v) })
 		images["cover/"+g.ID], images["icon/"+g.ID] = g.cover, g.icon
 	}
 	l.mu.Lock()
@@ -176,6 +180,7 @@ func (l *Library) shortcuts(root string, users []string, seen map[string]bool) [
 			exe, arguments := command(v["exe"])
 			start, _ := command(v["startdir"])
 			start = strings.TrimRight(start, "/")
+			g.program = exe
 			// Un lanceur comme /usr/bin/flatpak n'apprend rien sur le jeu.
 			if !strings.HasPrefix(exe, "/usr/") && filepath.IsAbs(exe) {
 				l.folder(&g, "install", l.gameRoot(filepath.Dir(exe)))
@@ -188,6 +193,9 @@ func (l *Library) shortcuts(root string, users []string, seen map[string]bool) [
 			}
 			g.dir, g.Size = l.weigh(exe, arguments+" "+v["launchoptions"], install)
 			l.prefix(&g, filepath.Join(root, "steamapps"), id)
+			if app, err := strconv.ParseUint(id, 10, 32); err == nil {
+				l.folder(&g, "screenshots", filepath.Join(u, "760/remote", strconv.FormatUint(longID(uint32(app)), 10), "screenshots"))
+			}
 			l.setCover(&g, root, []string{u}, id)
 			l.setIcon(&g, root, []string{u}, id, strings.Trim(v["icon"], `"`))
 			out = append(out, g)
@@ -201,6 +209,26 @@ func (l *Library) prefix(g *Game, lib, id string) {
 	l.folder(g, "data", filepath.Join(data, "pfx/drive_c/users/steamuser"))
 	l.folder(g, "prefix", data)
 	l.folder(g, "shaders", filepath.Join(lib, "shadercache", id))
+}
+
+// Needed liste les dossiers et les programmes dont les jeux non Steam ont besoin. Un dossier
+// commun, comme Téléchargements, n'en fait pas partie : seul le programme compte alors.
+func (l *Library) Needed() []string {
+	var out []string
+	for _, g := range l.List() {
+		if g.Steam {
+			continue
+		}
+		if real, err := filepath.EvalSymlinks(g.program); err == nil {
+			out = append(out, real)
+		}
+		for _, f := range g.Folders {
+			if f.ID == "install" && !l.common(f.Path) {
+				out = append(out, f.Path)
+			}
+		}
+	}
+	return out
 }
 
 func (l *Library) folder(g *Game, id, path string) {
@@ -228,6 +256,9 @@ func (l *Library) setCover(g *Game, root string, users []string, id string) {
 	}
 	found, i := l.firstImage(patterns)
 	g.cover, g.Cover, g.Wide = found, found != "", i >= tall
+	if info, err := os.Stat(found); err == nil {
+		g.Art = info.ModTime().UnixMilli()
+	}
 }
 
 // setIcon cherche la petite image carrée du jeu. chosen est celle d'un raccourci non Steam.

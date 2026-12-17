@@ -144,7 +144,8 @@ test("analyse du stockage : dossiers, gros fichiers et restes de jeux", async ({
   writeFileSync(join(steam, "compatdata/777/pfx/save.dat"), Buffer.alloc(50_000));
   writeFileSync(join(steam, "libraryfolders.vdf"), `"libraryfolders" { "0" { "path" "${join(deck.home, ".local/share/Steam")}" "apps" { "4242" "1" } } }`);
   await start(page, deck);
-  await place(page, "Stockage");
+  await page.getByRole("banner").getByRole("button", { name: "Stockage" }).click();
+  await page.getByRole("button", { name: /^Analyser/ }).first().click();
   const pane = page.locator("[data-pane=usage]");
   await expect(pane.getByRole("listitem").first()).toContainText("Downloads");
   await page.screenshot({ path: info.outputPath("analyse.png") });

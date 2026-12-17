@@ -95,5 +95,5 @@ export function moveFavorites(src: string, from: string, dst: string, to: string
 
 /** Après une modification : tout ce qui décrit le contenu des disques est à relire. */
 export function refreshAll() {
-  for (const key of ["files", "trash", "games", "system", "usage"]) void client.invalidateQueries({ queryKey: [key] });
+  for (const key of ["files", "trash", "games", "screenshots", "system", "usage", "duplicates"]) void client.invalidateQueries({ queryKey: [key] });
 }

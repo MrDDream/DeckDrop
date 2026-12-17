@@ -24,6 +24,25 @@ const prefersLight = matchMedia("(prefers-color-scheme: light)");
 export const settings = store.get;
 export const useSettings = store.use;
 
+/** Taille des vignettes, jaquettes et lignes. Elle dépend de l'écran : chaque appareil garde la sienne. */
+export type Size = "small" | "normal" | "large";
+const kept = readStorage("taille") as Size;
+const sizes = createStore<Size>(["small", "large"].includes(kept) ? kept : "normal");
+export const useSize = sizes.use;
+export function changeSize(size: Size) {
+  sizes.set(size);
+  writeStorage("taille", size);
+  applySettings();
+}
+
+/** Menu de gauche entier, ou réduit à ses icônes, sur un écran large. Lui aussi dépend de l'appareil. */
+const side = createStore(readStorage("menu") !== false);
+export const useSide = side.use;
+export function toggleSide() {
+  side.set(!side.get());
+  writeStorage("menu", side.get());
+}
+
 /** Langue affichée. « auto » suit l'appareil : français, sinon anglais. */
 export function language(): "fr" | "en" {
   const { lang } = store.get();
@@ -68,6 +87,7 @@ export function applySettings() {
   const light = theme === "light" || (theme === "system" && prefersLight.matches);
   const root = document.documentElement;
   root.dataset.theme = light ? "light" : "dark";
+  root.dataset.size = sizes.get();
   root.lang = language();
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", light ? "#ffffff" : "#141517");
 }

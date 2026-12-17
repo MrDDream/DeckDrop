@@ -44,6 +44,9 @@ func (j *job) room(ctx context.Context, src, dst vfs.FS) error {
 			}
 			j.listed[e.Path] = children
 			for _, c := range children {
+				if !j.wants(j.Paths[0], c) {
+					continue
+				}
 				if err := walk(c, path.Join(to, c.Name), errors.Is(err, fs.ErrNotExist)); err != nil {
 					return err
 				}
@@ -62,6 +65,12 @@ func (j *job) room(ctx context.Context, src, dst vfs.FS) error {
 	for _, p := range j.Paths {
 		done := j.log.item(p)
 		if done.over {
+			continue
+		}
+		if j.Kind == "sync" {
+			if err := walk(vfs.Entry{Path: p, Dir: true}, j.Dir, false); err != nil {
+				return err
+			}
 			continue
 		}
 		root, err := j.stat(ctx, src, p)

@@ -10,7 +10,9 @@ import { t } from "./i18n";
 import { locLook, sourceMenu } from "./PaneFrame";
 import { activate, MAX_PANES, openBeside, useLayout } from "./panes";
 import { resumeScripts } from "./scripts";
+import { listenKeys } from "./shortcuts";
 import { useSharedSettings } from "./settings";
+import { ShotsPane } from "./ShotsPane";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { TrashPane } from "./TrashPane";
@@ -34,6 +36,8 @@ export function Workspace({ session }: { session: Session }) {
   }, [session.storage]);
 
   useEffect(() => void (session.scripts && resumeScripts()), [session.scripts]);
+
+  useEffect(listenKeys, []);
 
   // Un fichier lâché à côté d'un panneau ne doit pas remplacer la page.
   useEffect(() => {
@@ -77,7 +81,7 @@ export function Workspace({ session }: { session: Session }) {
           {panes.map((p, i) => (
             <Fragment key={p.id}>
               {i > 0 && <Divider index={i - 1} />}
-              {p.loc.kind === "games" ? <GamesPane pane={p} /> : p.loc.kind === "favorites" ? <FavoritesPane pane={p} /> : p.loc.kind === "trash" ? <TrashPane pane={p} /> : p.loc.kind === "usage" ? <UsagePane pane={p} /> : <FilesPane pane={p} />}
+              {p.loc.kind === "games" ? <GamesPane pane={p} /> : p.loc.kind === "screenshots" ? <ShotsPane pane={p} /> : p.loc.kind === "favorites" ? <FavoritesPane pane={p} /> : p.loc.kind === "trash" ? <TrashPane pane={p} /> : p.loc.kind === "usage" ? <UsagePane pane={p} /> : <FilesPane pane={p} />}
             </Fragment>
           ))}
         </main>

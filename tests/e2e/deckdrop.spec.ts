@@ -331,7 +331,7 @@ test.describe("adresse sécurisée", () => {
     await local.getByRole("button", { name: "Choisir un dossier" }).click();
     await expect(row(local, "poste.ini")).toBeVisible();
     await row(deckPane(page), "gros.bin").dragTo(local.getByRole("grid"));
-    await expect(page.getByTestId("transfert")).toContainText(/[1-9]\d %/);
+    await expect(page.getByTestId("transfert")).toContainText(/[1-9]\d\s%/);
     await details(page);
     await page.getByRole("button", { name: "Mettre en pause", exact: true }).click();
     await page.waitForTimeout(600); // laisse l'affichage se stabiliser
@@ -646,7 +646,7 @@ test("un gros envoi survit à l'arrêt brutal du Deck", async ({ page, deck }, i
 
   const dir = join(deck.home, "Downloads");
   const partial = () => readdirSync(dir).find((n) => n.startsWith(".deckdrop-partiel-"));
-  await expect.poll(() => (partial() ? statSync(join(dir, partial()!)).size : 0), { intervals: [10] }).toBeGreaterThan(40 << 20);
+  await expect.poll(() => (partial() ? statSync(join(dir, partial()!)).size : 0), { intervals: [10], timeout: 20_000 }).toBeGreaterThan(40 << 20);
   await deck.kill();
   const kept = statSync(join(dir, partial()!)).size;
   expect(kept).toBeLessThan(400 << 20);

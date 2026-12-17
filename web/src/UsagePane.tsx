@@ -4,13 +4,14 @@ import { useState } from "react";
 import { baseName, remove } from "./actions";
 import { api, errorCode, type SystemInfo, type Usage, type UsageItem } from "./api";
 import { client, usePlaces } from "./client";
-import { errorText, formatDate, formatSize, formatTime, pair, t } from "./i18n";
+import { errorText, formatCount, formatDate, formatSize, formatTime, pair, t } from "./i18n";
 import { parentPath } from "./local";
 import { PaneFrame } from "./PaneFrame";
 import { DECK, navigate, openBeside, type Pane } from "./panes";
+import { Twins } from "./Twins";
 import { below, IconButton, Message, notifyError, openMenu } from "./ui";
 
-type Tab = "folders" | "biggest" | "leftovers";
+type Tab = "folders" | "biggest" | "twins" | "leftovers";
 const fetchUsage = (path: string, again = false) => api<Usage>(`usage?${new URLSearchParams({ path, ...(again && { again: "1" }) })}`);
 
 /** Ce qui prend de la place, dossier par dossier. Les tailles sont celles du disque. */
@@ -54,7 +55,7 @@ export function UsagePane({ pane }: { pane: Pane }) {
   };
   const again = () => void fetchUsage(path!, true).then((next) => client.setQueryData(key, next), notifyError);
 
-  const tabs: [Tab, string][] = [["folders", t("usage.folders")], ["biggest", t("usage.biggest")]];
+  const tabs: [Tab, string][] = [["folders", t("usage.folders")], ["biggest", t("usage.biggest")], ["twins", t("twins.tab")]];
   if (root && data.leftovers.length) tabs.push(["leftovers", t("usage.leftovers")]);
   const walked = data ? data.path.slice(data.root.length).split("/").filter(Boolean) : [];
   return (
@@ -87,7 +88,7 @@ export function UsagePane({ pane }: { pane: Pane }) {
               </div>
             )}
             <p className="px-2.5 pt-1 text-xs tabular-nums text-soft" role="status">
-              {[formatSize(data.size), t("history.files", { n: data.files.toLocaleString() }), data.computing ? t("usage.computing") : data.at && t("usage.measured", { time: formatTime(data.at) })].filter(Boolean).join(" · ")}
+              {[formatSize(data.size), t("history.files", { n: formatCount(data.files) }), data.computing ? t("usage.computing") : data.at && t("usage.measured", { time: formatTime(data.at) })].filter(Boolean).join(" · ")}
             </p>
             <div role="tablist" className="mt-2 flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
               {tabs.map(([id, label]) => (
@@ -98,8 +99,10 @@ export function UsagePane({ pane }: { pane: Pane }) {
         )
       }
     >
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {usage.isError && !data ? (
+      <div className={`flex min-h-0 flex-1 flex-col ${tab === "twins" ? "" : "overflow-y-auto"}`}>
+        {data && tab === "twins" ? (
+          <Twins key={data.path} pane={pane} path={data.path} root={data.root} filter={filter} />
+        ) : usage.isError && !data ? (
           <Message icon={TriangleAlert} title={errorText(errorCode(usage.error))} />
         ) : !data ? (
           <LoaderCircle className="m-auto size-8 animate-spin text-accent" />

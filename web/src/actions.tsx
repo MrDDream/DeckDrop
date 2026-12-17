@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import {
-  ClipboardPaste, Columns2, Copy, Download, Eye, FileArchive, Gamepad2, ShieldCheck, SquareTerminal, FilePlus2, FileText, LoaderCircle, FolderOpen, FolderPlus, FolderUp, Info, ListX, PackageOpen, PencilLine, Scissors, Send, SquareCheck, Star, StarOff, Trash2, Upload,
+  ClipboardPaste, Columns2, Copy, Download, Eye, FileArchive, Gamepad2, ShieldCheck, SquareTerminal, FilePlus2, FileText, FolderSync, LoaderCircle, FolderOpen, FolderPlus, FolderUp, Info, ListX, PackageOpen, PencilLine, Scissors, Send, SquareCheck, Star, StarOff, Trash2, Upload,
 } from "lucide-react";
-import { api, ApiError, post, type Entry, type Favorite } from "./api";
+import { api, ApiError, post, type Entry, type Favorite, type Job } from "./api";
+import { browseArchive } from "./ArchiveBrowser";
 import { compress } from "./archives";
 import { showRights } from "./rights";
 import { runScript } from "./scripts";
@@ -16,12 +17,15 @@ import { link } from "./link";
 import {
   addDisk, addLocal, collectLocal, deleteLocal, diskAccess, forgetLocal, guard, insideDisk, isDisk, joinPath, localSize, makeFolder, openLocal, parentPath, pickFiles, renameLocal, writeLocal,
 } from "./local";
-import { archiveFolder, isArchive, isProgram, isScript, mediaKind } from "./media";
+import { archiveFolder, isArchive, isProgram, isScript, mediaKind, previewKind } from "./media";
 import { DECK, layout, LOCAL, openBeside, type Loc, type Pane } from "./panes";
 import { Preview } from "./Preview";
 import { createStore } from "./store";
+import { comparable, writable as canWrite } from "./sync";
+import { openSync } from "./SyncDialog";
 import { looksText, maybeText } from "./text";
 import { Button, Confirm, Dialog, NameDialog, notify, notifyError, openDialog, type MenuItem } from "./ui";
+import { follow, renamed } from "./undo";
 import { addUploads } from "./uploads";
 
 /** Dossier précis : « local », « deck » ou l'identifiant d'un serveur. */
@@ -44,7 +48,7 @@ export function placeOf(loc: Loc): Place | undefined {
 export const locOf = (place: Place): Loc => (place.src === LOCAL ? { kind: "local", path: place.path } : { kind: "files", ...place });
 
 export const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1) || "/";
-const placeLabel = (p: Place) => (p.path === "/" ? sourceName(p.src) : `${sourceName(p.src)} · ${baseName(p.path)}`);
+export const placeLabel = (p: Place) => (p.path === "/" ? sourceName(p.src) : `${sourceName(p.src)} · ${baseName(p.path)}`);
 const describe = (entries: Entry[]) => (entries.length === 1 ? entries[0]!.name : t("pane.count", { n: entries.length }));
 
 /* Presse-papiers interne : celui du système est interdit en HTTP. */
@@ -75,7 +79,8 @@ export async function transfer(kind: "copy" | "move", from: Items, to: Place, co
       return;
     }
     if (from.src === LOCAL) return addUploads(await collectLocal(from.entries), to.src, to.path);
-    await post("jobs", { kind, src: from.src, paths, dst: to.src, dir: to.path, conflict });
+    const job = await post<Job>("jobs", { kind, src: from.src, paths, dst: to.src, dir: to.path, conflict });
+    if (kind === "move" && conflict !== "replace") follow(job);
     void client.invalidateQueries({ queryKey: ["jobs"] });
   } catch (e) {
     if (e instanceof ApiError && e.code === "conflict") {
@@ -138,7 +143,7 @@ export function remove({ src, entries }: Items, forever = src !== DECK) {
   const paths = entries.map((e) => e.path);
   if (src === LOCAL && !paths.every(insideDisk)) return forgetLocal(paths.filter((p) => !insideDisk(p)));
   const start = (kind: "trash" | "delete") =>
-    post("jobs", { kind, src, paths }).then(() => client.invalidateQueries({ queryKey: ["jobs"] }), notifyError);
+    post<Job>("jobs", { kind, src, paths }).then((job) => (kind === "trash" && follow(job), client.invalidateQueries({ queryKey: ["jobs"] })), notifyError);
   const erase = async () => {
     if (src !== LOCAL) return start("delete");
     for (const path of paths) await guard(deleteLocal(path)).catch(notifyError);
@@ -163,19 +168,24 @@ async function create(to: Place, kind: "folders" | "newfile", name: string) {
   refreshAll();
 }
 
-export const createIn = (to: Place, kind: "folders" | "newfile") =>
+const createIn = (to: Place, kind: "folders" | "newfile") =>
   openDialog((close) => (
     <NameDialog title={t(kind === "folders" ? "menu.newFolder" : "menu.newFile")} action={t("dialog.create")} close={close} save={(name) => create(to, kind, name)} />
   ));
 
 async function changeName(src: string, entry: Entry, name: string) {
+  const there = joinPath(parentPath(entry.path), name);
   if (src !== LOCAL) {
-    await change("rename", { src, path: entry.path, name });
-    moveFavorites(src, entry.path, src, joinPath(parentPath(entry.path), name));
-    return;
+    const run = async (from: string, to: string) => {
+      await change("rename", { src, path: from, name: baseName(to) });
+      moveFavorites(src, from, src, to);
+    };
+    await run(entry.path, there);
+    return renamed(name, () => run(there, entry.path));
   }
   // Le navigateur ne renomme pas les dossiers : copie complète, puis retrait de l'ancien.
-  if (!(await guard(renameLocal(entry.path, name)))) await startDiskJob({ kind: "move", src, entries: [entry], dir: parentPath(entry.path), conflict: "", as: name });
+  if (await guard(renameLocal(entry.path, name))) renamed(name, () => guard(renameLocal(there, entry.name)));
+  else await startDiskJob({ kind: "move", src, entries: [entry], dir: parentPath(entry.path), conflict: "", as: name });
   refreshAll();
 }
 
@@ -210,18 +220,23 @@ export function editText(src: string, entry: Entry) {
   ));
 }
 
-/** Montre un média ; les autres du même dossier restent à portée de flèche. */
+export const canPreview = (e: Entry) => !e.dir && !e.broken && !!previewKind(e.name);
+
+/** Montre un fichier ; les autres médias, ou les autres documents, du même dossier restent à portée de flèche. */
 export function preview(src: string, entry: Entry, list: Entry[]) {
-  const media = list.filter((e) => !e.dir && !e.broken && mediaKind(e.name));
-  const start = media.findIndex((e) => e.path === entry.path);
-  openDialog((close) => <Preview src={src} list={start < 0 ? [entry] : media} start={Math.max(0, start)} close={close} />);
+  const media = !!mediaKind(entry.name);
+  const same = list.filter((e) => canPreview(e) && !!mediaKind(e.name) === media);
+  const start = same.findIndex((e) => e.path === entry.path);
+  openDialog((close) => <Preview src={src} list={start < 0 ? [entry] : same} start={Math.max(0, start)} close={close} />);
 }
 
 /** Action d'un double-clic sur un fichier. */
 export function openFile(src: string, entry: Entry, list: Entry[]) {
-  if (!entry.broken && mediaKind(entry.name)) preview(src, entry, list);
+  const kind = entry.broken ? undefined : previewKind(entry.name);
+  if (kind && kind !== "text") preview(src, entry, list);
   else if (src === DECK && !entry.broken && isArchive(entry.name)) openDialog((close) => <ExtractDialog entry={entry} close={close} />);
   else if (editable(src, entry, looksText)) editText(src, entry);
+  else if (kind) preview(src, entry, list); // trop gros pour l'éditeur
   else if (src !== LOCAL) download({ src, entries: [entry] });
 }
 
@@ -236,6 +251,7 @@ function ExtractDialog({ entry, close }: { entry: Entry; close: () => void }) {
       <p className="text-sm text-soft">{t("extract.text", { name: archiveFolder(entry.name) })}</p>
       <div className="mt-6 flex flex-wrap justify-end gap-2">
         <Button onClick={done(() => download({ src: DECK, entries: [entry] }))}>{t("menu.download")}</Button>
+        <Button onClick={done(() => browseArchive(entry))}>{t("archive.look")}</Button>
         <Button tone="accent" onClick={done(() => extract([entry], here))}>{t("menu.extract")}</Button>
       </div>
     </Dialog>
@@ -264,6 +280,23 @@ export async function readContent(file: Place): Promise<{ data: Uint8Array; vers
   return { data: new Uint8Array(await response.arrayBuffer()), version: response.headers.get("X-Content-Version") ?? "" };
 }
 
+/** Lit au plus `max` octets, sans attendre la suite. */
+export async function readHead(file: Place, max: number, signal: AbortSignal): Promise<Uint8Array> {
+  if (file.src === LOCAL) return new Uint8Array(await guard((await guard(openLocal(file.path))).slice(0, max).arrayBuffer()));
+  const response = await request(link(`download?${new URLSearchParams({ src: file.src, path: file.path })}`), { headers: { "X-DeckDrop": "1" }, signal });
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  const reader = response.body!.getReader();
+  let size = 0;
+  while (size < max) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value.subarray(0, max - size));
+    size += value.length;
+  }
+  void reader.cancel().catch(() => {});
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
+
 /** Enregistre et renvoie la nouvelle version. Lève « changed » si le fichier a bougé depuis. */
 export async function writeContent(file: Place, data: Uint8Array<ArrayBuffer>, version: string): Promise<string> {
   if (file.src === LOCAL) {
@@ -279,7 +312,7 @@ export async function writeContent(file: Place, data: Uint8Array<ArrayBuffer>, v
 
 /* Propriétés */
 
-export const showProperties = (items: Items) => openDialog((close) => <Properties {...items} close={close} />);
+const showProperties = (items: Items) => openDialog((close) => <Properties {...items} close={close} />);
 
 function Properties({ src, entries, close }: Items & { close: () => void }) {
   const total = useQuery({
@@ -348,13 +381,14 @@ export function entryMenu(pane: Pane, here: Place, entries: Entry[], { open, sel
   const archives = packed && src === DECK;
   const plainFile = src === DECK && !!one && !one.dir && !one.broken;
   return [
-    !!one && !one.dir && !one.broken && !!mediaKind(one.name) && { label: t("menu.preview"), icon: Eye, hint: "↵", run: () => preview(src, one, list) },
+    !!one && canPreview(one) && { label: t("menu.preview"), icon: Eye, hint: t("key.space"), run: () => preview(src, one, list) },
     !!reveal && { label: t("search.reveal"), icon: FolderOpen, run: reveal },
     !!one?.dir && { label: t("menu.open"), icon: FolderOpen, hint: "↵", run: () => open(one) },
     !!one?.dir && { label: t("menu.beside"), icon: Columns2, run: () => openBeside(locOf({ src, path: one.path }), pane.id) },
     !!one && editable(src, one, maybeText) && { label: t("menu.edit_text"), icon: FileText, run: () => editText(src, one) },
     !!one && plainFile && isScript(one.name) && { label: t("menu.run"), icon: SquareTerminal, run: () => void runScript(one, () => editText(src, one)) },
     !!one && plainFile && isProgram(one.name) && { label: t("menu.steam"), icon: Gamepad2, run: () => addToSteam(one) },
+    archives && !!one && { label: t("archive.look"), icon: FolderOpen, run: () => browseArchive(one) },
     archives && { label: t("menu.extract"), icon: PackageOpen, run: () => extract(entries, here) },
     packed && !archives && { label: t("menu.extractFirst"), icon: PackageOpen, disabled: true, run: () => {} },
     ...(archives ? targets.filter((to) => to.src !== LOCAL).map((to) => ({ label: t("menu.extractTo", { to: placeLabel(to) }), icon: PackageOpen, run: () => extract(entries, to) })) : []),
@@ -392,9 +426,9 @@ export async function chooseFolder(here: Place, go: (path: string) => void) {
   if (path) go(path);
 }
 
-type FolderTools = { refresh?: MenuItem; selectAll?: () => void; go: (path: string) => void };
+type FolderTools = { pane: Pane; refresh?: MenuItem; selectAll?: () => void; go: (path: string) => void };
 
-export function folderMenu(here: Place, { refresh, selectAll, go }: FolderTools): (MenuItem | false | undefined)[] {
+export function folderMenu(here: Place, { pane, refresh, selectAll, go }: FolderTools): (MenuItem | false | undefined)[] {
   const held = clipboard.get();
   const local = here.src === LOCAL;
   const writable = !local || isDisk(here.path);
@@ -409,6 +443,7 @@ export function folderMenu(here: Place, { refresh, selectAll, go }: FolderTools)
     null,
     writable && { label: t("menu.paste", { n: held?.entries.length ?? 0 }), icon: ClipboardPaste, hint: "Ctrl V", disabled: !held, run: () => void paste(here) },
     selectAll && { label: t("menu.selectAll"), icon: SquareCheck, hint: "Ctrl A", run: selectAll },
+    ...otherPlaces(pane).filter((to) => comparable(here, to) && (canWrite(here) || canWrite(to))).map((to) => ({ label: t("sync.menu", { to: placeLabel(to) }), icon: FolderSync, run: () => openSync(here, to) })),
     refresh,
   ];
 }

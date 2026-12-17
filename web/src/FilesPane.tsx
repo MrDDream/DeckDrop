@@ -4,13 +4,13 @@ import {
   FolderInput, FolderOpen, FolderSearch, FolderUp, Laptop, LayoutGrid, List, ListX, LockKeyhole, PackageOpen, Plus, RefreshCw, SearchX, Trash2, TriangleAlert, Upload, X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { chooseFolder, clipboard, download, entryMenu, extract, folderMenu, locOf, openFile, paste, placeOf, remove, rename, sendHere, transfer, type Place } from "./actions";
+import { canPreview, chooseFolder, clipboard, download, entryMenu, extract, folderMenu, locOf, openFile, paste, placeOf, preview, remove, rename, sendHere, transfer, type Place } from "./actions";
 import { ApiError, errorCode, type Entry, type Listing } from "./api";
 import { usePlaces, useRemotes } from "./client";
 import { dragged, startDrag, useDropZone } from "./drag";
 import { errorText, formatDate, formatSize, pair, t } from "./i18n";
 import { addLocal, diskAccess, insideDisk, isDisk, readDrop, unlock, useDisks } from "./local";
-import { formatOf, isArchive, mediaKind } from "./media";
+import { formatOf, isArchive, previewKind } from "./media";
 import { DropHint, PaneFrame } from "./PaneFrame";
 import { PathBar, readFolder } from "./PathBar";
 import { DECK, LOCAL, navigate, type Pane, setLook, type Sort } from "./panes";
@@ -145,7 +145,7 @@ export function FilesPane({ pane }: { pane: Pane }) {
   const showFolderMenu = (at: { x: number; y: number }) => {
     if (!place) return;
     const refresh = { label: t("pane.refresh"), icon: RefreshCw, run: () => void listing.refetch() };
-    openMenu(at, folderMenu(place, { refresh, go, selectAll: entries.length ? selectAll : undefined }));
+    openMenu(at, folderMenu(place, { pane, refresh, go, selectAll: entries.length ? selectAll : undefined }));
   };
 
   const owned = !local || (chosen.length > 0 && chosen.every((e) => insideDisk(e.path)));
@@ -164,6 +164,7 @@ export function FilesPane({ pane }: { pane: Pane }) {
         list.current?.querySelector(`[data-path="${CSS.escape(next.path)}"]`)?.scrollIntoView({ block: "nearest" });
       }
     } else if (e.key === "Enter" && chosen.length === 1) open(chosen[0]!);
+    else if (e.key === " " && chosen.length === 1 && canPreview(chosen[0]!)) preview(place.src, chosen[0]!, entries);
     else if (e.key === "Backspace" && place.path !== "/") go(parentOf(place.path));
     else if (e.key === "Escape") setSelected(new Set());
     else if (e.key === "F2" && chosen.length === 1 && owned) rename(place.src, chosen[0]!);
@@ -258,7 +259,7 @@ export function FilesPane({ pane }: { pane: Pane }) {
         ) : entries.length ? (
           <>
             <Columns sort={sort} setSort={setSort} />
-            <div role="rowgroup" className={`${grid ? "grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 px-3 pt-1" : "px-1.5"} pb-28 transition-opacity ${listing.isPlaceholderData ? "opacity-50" : ""}`}>
+            <div role="rowgroup" className={`${grid ? "grid grid-cols-[repeat(auto-fill,minmax(calc(8.5rem*var(--tile)),1fr))] gap-2 small:gap-1 px-3 pt-1" : "px-1.5"} pb-28 transition-opacity ${listing.isPlaceholderData ? "opacity-50" : ""}`}>
               {entries.map((e) => (
                 <Row
                   key={e.path}
@@ -271,7 +272,7 @@ export function FilesPane({ pane }: { pane: Pane }) {
                   faded={!!cut?.has(e.path)}
                   target={drop.over?.folder === e.path}
                   onClick={(ev) => {
-                    if (touch && !selected.size) e.dir || mediaKind(e.name) ? open(e) : showEntryMenu({ x: ev.clientX, y: ev.clientY }, e);
+                    if (touch && !selected.size) e.dir || !["text", undefined].includes(previewKind(e.name)) ? open(e) : showEntryMenu({ x: ev.clientX, y: ev.clientY }, e);
                     else choose(e, ev.shiftKey ? "range" : ev.ctrlKey || ev.metaKey || touch ? "toggle" : "only");
                   }}
                   onOpen={() => !touch && open(e)}
@@ -357,7 +358,7 @@ function Columns({ sort, setSort }: { sort: Sort; setSort: (s: Sort) => void }) 
     );
   };
   return (
-    <div role="row" className="sticky top-0 z-[1] flex items-center gap-3 bg-panel pl-[4.125rem] pr-3 text-xs font-medium text-soft">
+    <div role="row" className="sticky top-0 z-[1] flex items-center gap-3 bg-panel pl-[4.125rem] pr-3 small:pl-[3.375rem] text-xs font-medium text-soft">
       {head("name", t("pane.name"), "min-w-0 flex-1")}
       {head("format", t("pane.format"), "w-16")}
       {head("size", t("pane.size"), "w-16 text-right @max-sm:hidden")}
@@ -391,17 +392,17 @@ function Row({ src, grid, where, entry, selected, current, faded, target, onClic
         onMenu(below(e));
       }}
       onDoubleClick={(e) => e.stopPropagation()}
-      className={`flex size-8 items-center justify-center rounded-full opacity-0 transition focus-visible:opacity-100 group-hover:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100 ${grid ? "absolute right-3 top-3 bg-black/60 text-white" : "text-soft hover:bg-line hover:text-fg max-md:size-10"}`}
+      className={`flex size-8 items-center justify-center rounded-full opacity-0 transition focus-visible:opacity-100 group-hover:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100 ${grid ? "absolute right-3 top-3 bg-black/60 text-white small:right-1 small:top-1 small:size-7" : "text-soft hover:bg-line hover:text-fg max-md:size-10 small:size-8"}`}
     >
       <EllipsisVertical className="size-4" />
     </button>
   );
   if (grid) {
     return (
-      <div {...common} title={[where, entry.name, format, size, date].filter(Boolean).join(" · ")} className={`group relative select-none rounded-[18px] p-1.5 [contain-intrinsic-size:auto_160px] [content-visibility:auto] ${look}`}>
+      <div {...common} title={[where, entry.name, format, size, date].filter(Boolean).join(" · ")} className={`group relative select-none rounded-[18px] p-1.5 small:p-1 [contain-intrinsic-size:auto_160px] [content-visibility:auto] ${look}`}>
         <Thumb src={src} entry={entry} big />
-        <div role="gridcell" className="px-1.5 pb-1 pt-1.5">
-          <span className="block truncate text-sm">{entry.name}</span>
+        <div role="gridcell" className="px-1.5 pb-1 pt-1.5 small:px-0.5 small:pt-1">
+          <span className="block truncate text-sm small:text-xs">{entry.name}</span>
           <span className="block truncate text-xs text-soft">{where ?? [format, size].filter(Boolean).join(" · ")}</span>
         </div>
         <div role="gridcell">{more}</div>
@@ -409,10 +410,10 @@ function Row({ src, grid, where, entry, selected, current, faded, target, onClic
     );
   }
   return (
-    <div {...common} className={`group flex select-none items-center gap-3 rounded-xl py-1 pl-3 pr-1.5 [contain-intrinsic-size:auto_44px] [content-visibility:auto] max-md:py-1.5 ${look}`}>
+    <div {...common} className={`group flex select-none items-center gap-3 rounded-xl py-1 pl-3 pr-1.5 [contain-intrinsic-size:auto_44px] [content-visibility:auto] max-md:py-1.5 small:gap-2 small:py-0 ${look}`}>
       <Thumb src={src} entry={entry} />
       <div role="gridcell" className="min-w-0 flex-1">
-        <span className="block truncate text-sm max-md:text-[15px]">{entry.name}</span>
+        <span className="block truncate text-sm max-md:text-[15px] small:text-[13px]">{entry.name}</span>
         {where !== undefined && <span className="block truncate text-xs text-soft">{where}</span>}
         <span className="block truncate text-xs text-soft @md:hidden">{[!entry.dir && format, size, date].filter(Boolean).join(" · ")}</span>
       </div>

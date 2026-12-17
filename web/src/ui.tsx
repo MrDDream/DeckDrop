@@ -1,4 +1,4 @@
-import { X, type LucideIcon } from "lucide-react";
+import { Check, X, type LucideIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { errorCode } from "./api";
 import { errorText, t } from "./i18n";
@@ -38,18 +38,20 @@ export const Message = ({ icon: Icon, title, children }: { icon: LucideIcon; tit
 
 /* Messages courts */
 
-const toasts = createStore<{ id: number; text: string; bad: boolean }[]>([]);
+type Action = { label: string; run: () => void };
+const toasts = createStore<{ id: number; text: string; bad: boolean; action?: Action }[]>([]);
 let toastId = 0;
-export function notify(text: string, bad = false) {
+const hide = (id: number) => toasts.set(toasts.get().filter((x) => x.id !== id));
+export function notify(text: string, bad = false, action?: Action) {
   const id = ++toastId;
-  toasts.set([...toasts.get().slice(-2), { id, text, bad }]);
-  setTimeout(() => toasts.set(toasts.get().filter((x) => x.id !== id)), bad ? 7000 : 3500);
+  toasts.set([...toasts.get().slice(-2), { id, text, bad, action }]);
+  setTimeout(() => hide(id), bad || action ? 7000 : 3500);
 }
 export const notifyError = (e: unknown) => notify(errorText(errorCode(e)), true);
 
 /* Menu contextuel : flottant à la souris, en bas de l'écran au doigt. */
 
-export type MenuItem = { label: string; icon?: LucideIcon; hint?: string; danger?: boolean; disabled?: boolean; run: () => void } | null;
+export type MenuItem = { label: string; icon?: LucideIcon; hint?: string; danger?: boolean; disabled?: boolean; /** Choix parmi d'autres : coché ou non. */ checked?: boolean; run: () => void } | null;
 type MenuState = { x: number; y: number; title?: string; items: MenuItem[]; opener: Element | null };
 const menu = createStore<MenuState | null>(null);
 
@@ -72,8 +74,11 @@ function MenuLayer() {
     if (!state || !box.current) return setPlace(undefined);
     const { offsetWidth: w, offsetHeight: h } = box.current;
     setPlace({ left: Math.max(8, Math.min(state.x, innerWidth - w - 8)), top: Math.max(8, Math.min(state.y, innerHeight - h - 8)) });
-    box.current.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
   }, [state]);
+  useLayoutEffect(() => {
+    // Une fois placé seulement : un élément encore invisible ne peut pas recevoir le clavier.
+    if (place) box.current?.querySelector<HTMLElement>("[role^=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
+  }, [place]);
   useEffect(() => {
     if (!state) return;
     const close = () => menu.set(null);
@@ -104,7 +109,7 @@ function MenuLayer() {
         role="menu"
         aria-label={state.title}
         onKeyDown={(e) => {
-          const items = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)")];
+          const items = [...e.currentTarget.querySelectorAll<HTMLElement>("[role^=menuitem]:not(:disabled)")];
           const at = items.indexOf(document.activeElement as HTMLElement);
           const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[e.key];
           if (to !== undefined) {
@@ -126,7 +131,8 @@ function MenuLayer() {
           ) : (
             <button
               key={i}
-              role="menuitem"
+              role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+              aria-checked={item.checked}
               disabled={item.disabled}
               onClick={() => {
                 close();
@@ -136,6 +142,7 @@ function MenuLayer() {
             >
               {item.icon && <item.icon className={`size-4 shrink-0 ${item.danger ? "" : "text-soft"}`} />}
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              {item.checked && <Check className="size-4 shrink-0 text-accent" />}
               {item.hint && <kbd className="shrink-0 font-sans text-xs text-soft max-sm:hidden">{item.hint}</kbd>}
             </button>
           ),
@@ -283,16 +290,28 @@ export function NameDialog({ title, action, initial = "", file, hint, save, clos
 
 export function Overlays() {
   const shown = toasts.use();
+  const status = useRef<HTMLDivElement>(null);
+  const newest = shown.at(-1)?.id;
+  useLayoutEffect(() => {
+    // Au-dessus des fenêtres ouvertes, qui cachent tout le reste de la page.
+    const box = status.current;
+    if (!box?.showPopover) return; // navigateur ancien : le message reste sous une fenêtre ouverte
+    if (box.matches(":popover-open")) box.hidePopover();
+    if (newest) box.showPopover();
+  }, [newest]);
   return (
     <>
       {dialogs.use().map((d) => (
         <div key={d.id}>{d.node}</div>
       ))}
       <MenuLayer />
-      <div role="status" className="pointer-events-none fixed inset-x-4 top-16 z-[60] flex flex-col items-center gap-2">
+      <div ref={status} role="status" popover="manual" className="pointer-events-none fixed inset-x-4 bottom-auto top-16 z-[60] m-0 w-auto flex-col items-center gap-2 overflow-visible border-0 bg-transparent p-2 text-fg [&:popover-open]:flex">
         {shown.map((x) => (
-          <p key={x.id} className={`max-w-md rounded-full border bg-panel px-5 py-2.5 text-center text-sm shadow-xl ${x.bad ? "border-danger/50 text-danger" : "border-line"}`}>
-            {x.text}
+          <p key={x.id} className={`flex max-w-md items-center gap-3 rounded-full border bg-panel px-5 py-2.5 text-center text-sm shadow-xl ${x.bad ? "border-danger/50 text-danger" : "border-line"}`}>
+            <span className="min-w-0 break-words">{x.text}</span>
+            {x.action && (
+              <button onClick={() => (hide(x.id), x.action!.run())} className="pointer-events-auto shrink-0 font-semibold text-accent underline underline-offset-4">{x.action.label}</button>
+            )}
           </p>
         ))}
       </div>

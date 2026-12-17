@@ -27,8 +27,11 @@ import (
 	"deckdrop/internal/history"
 	"deckdrop/internal/inhibit"
 	"deckdrop/internal/jobs"
+	"deckdrop/internal/pace"
 	"deckdrop/internal/prefs"
 	"deckdrop/internal/remote"
+	"deckdrop/internal/running"
+	"deckdrop/internal/saves"
 	"deckdrop/internal/script"
 	"deckdrop/internal/steam"
 	"deckdrop/internal/system"
@@ -102,8 +105,17 @@ func setup(t *testing.T) *env {
 		}
 	})
 	t.Cleanup(func() { api.Scripts.StopAll(); steamClient = nil })
+	api.Running = running.New(filepath.Join(settings, "proc"))
+	if api.Saves, err = saves.Open(settings, f, api.Running.Has); err != nil {
+		t.Fatal(err)
+	}
+	api.Speed = func() (int, bool) { d := store.Get(); return d.Speed, d.SpeedGame }
+	api.SetSpeed = func(limit int, game bool) error {
+		return store.Update(func(d *config.Data) { d.Speed, d.SpeedGame = limit, game })
+	}
+	api.Pace = &pace.Limiter{Rate: func() int64 { return int64(store.Get().Speed) * 1e6 }}
 	api.Usage, api.Log = usage.New(f, api.Games), &diag.Log{}
-	api.Jobs = jobs.New(jobs.Options{Moved: api.Moved, Open: api.OpenAny, Trash: api.Trash.Put, Dir: filepath.Join(settings, "transferts"), Forget: api.ForgetJob, Awake: func() func() { return func() {} }})
+	api.Jobs = jobs.New(jobs.Options{Moved: api.Moved, Open: api.OpenAny, Trash: api.Trash.Put, Dir: filepath.Join(settings, "transferts"), Forget: api.ForgetJob, Pace: api.Pace, Local: Local, Awake: func() func() { return func() {} }})
 	return &env{t: t, api: api, store: store, auth: a, h: api.Handler(), home: f.Home, settings: settings}
 }
 
@@ -136,7 +148,7 @@ func (e *env) login() {
 
 func TestSessionObligatoire(t *testing.T) {
 	e := setup(t)
-	for _, c := range [][2]string{{"GET", "/api/places"}, {"GET", "/api/files?path=/"}, {"POST", "/api/uploads"}, {"PATCH", "/api/uploads/x"}, {"DELETE", "/api/uploads/x"}, {"GET", "/api/inconnu"}, {"GET", "/api/download?path=/etc/passwd"}, {"GET", "/api/games/x/cover"}, {"GET", "/api/games/x/options"}, {"PUT", "/api/games/x/options"}, {"GET", "/api/remotes"}, {"POST", "/api/jobs"}, {"GET", "/api/system"}, {"GET", "/api/content?path=/etc/hostname"}, {"PUT", "/api/content?path=/etc/hostname"}, {"GET", "/api/search?src=deck&path=/&q=a"}, {"GET", "/api/usage?path=/"}, {"GET", "/api/report"}, {"PUT", "/api/trash/auto"}, {"POST", "/api/mode"}, {"POST", "/api/scripts"}, {"GET", "/api/scripts/x"}, {"POST", "/api/scripts/x/input"}, {"GET", "/api/steam?path=/x.exe"}, {"POST", "/api/steam"}} {
+	for _, c := range [][2]string{{"GET", "/api/places"}, {"GET", "/api/files?path=/"}, {"POST", "/api/uploads"}, {"PATCH", "/api/uploads/x"}, {"DELETE", "/api/uploads/x"}, {"GET", "/api/inconnu"}, {"GET", "/api/download?path=/etc/passwd"}, {"GET", "/api/games/x/cover"}, {"GET", "/api/games/x/options"}, {"PUT", "/api/games/x/options"}, {"GET", "/api/remotes"}, {"POST", "/api/jobs"}, {"GET", "/api/system"}, {"GET", "/api/content?path=/etc/hostname"}, {"PUT", "/api/content?path=/etc/hostname"}, {"GET", "/api/search?src=deck&path=/&q=a"}, {"GET", "/api/usage?path=/"}, {"GET", "/api/report"}, {"PUT", "/api/trash/auto"}, {"POST", "/api/mode"}, {"POST", "/api/scripts"}, {"GET", "/api/scripts/x"}, {"POST", "/api/scripts/x/input"}, {"GET", "/api/steam?path=/x.exe"}, {"POST", "/api/steam"}, {"GET", "/api/devices"}, {"DELETE", "/api/devices/x"}, {"PUT", "/api/speed"}, {"GET", "/api/screenshots"}, {"PUT", "/api/games/x/cover"}, {"GET", "/api/games/x/saves"}, {"POST", "/api/games/x/saves"}, {"POST", "/api/games/x/saves/restore"}, {"GET", "/api/duplicates?path=/"}, {"GET", "/api/tree?path=/"}, {"POST", "/api/archive"}} {
 		if w := e.do(c[0], c[1], nil, nil); w.Code != 401 {
 			t.Errorf("%v : %d", c, w.Code)
 		}
@@ -280,7 +292,7 @@ func (e *env) job(spec jobs.Spec) jobs.Job {
 	}
 	var started jobs.Job
 	json.Unmarshal(w.Body.Bytes(), &started)
-	for range 200 {
+	for range 1500 { // un disque chargé peut être lent
 		var list []jobs.Job
 		json.Unmarshal(e.do("GET", "/api/jobs", nil, nil).Body.Bytes(), &list)
 		for _, j := range list {

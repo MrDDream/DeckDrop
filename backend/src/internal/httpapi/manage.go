@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"deckdrop/internal/clips"
 	"deckdrop/internal/favorites"
 	"deckdrop/internal/files"
 	"deckdrop/internal/jobs"
@@ -367,7 +368,17 @@ func (a *API) download(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entries := make([]vfs.Entry, len(paths))
+	movies := map[string]*clips.Movie{}
 	for i, p := range paths {
+		e, movie, err := a.movie(source, p)
+		if err != nil {
+			failWith(w, err)
+			return
+		}
+		if movie != nil {
+			entries[i], movies[p] = e, movie
+			continue
+		}
 		if entries[i], err = f.Stat(r.Context(), p); err != nil {
 			failSource(w, source, err)
 			return
@@ -375,6 +386,13 @@ func (a *API) download(w http.ResponseWriter, r *http.Request) {
 	}
 	defer a.Inhibit.Hold()()
 	first := entries[0]
+	if movie := movies[first.Path]; movie != nil && len(entries) == 1 {
+		content := movie.Reader()
+		defer content.Close()
+		attachment(w, first.Name)
+		http.ServeContent(w, r, "", first.Modified, a.paced(r, content))
+		return
+	}
 	if len(entries) == 1 && !first.Dir {
 		a.downloadFile(w, r, source, f, first)
 		return
@@ -412,8 +430,10 @@ func (a *API) download(w http.ResponseWriter, r *http.Request) {
 			}
 			return nil
 		}
-		in, err := f.Open(r.Context(), e.Path, 0)
-		if err != nil {
+		var in io.ReadCloser
+		if movie := movies[e.Path]; movie != nil {
+			in = movie.Reader()
+		} else if in, err = f.Open(r.Context(), e.Path, 0); err != nil {
 			return err
 		}
 		defer in.Close()
@@ -421,7 +441,7 @@ func (a *API) download(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		_, err = io.Copy(out, in)
+		_, err = io.Copy(out, a.Pace.Reader(r.Context(), in))
 		return err
 	}
 	for _, e := range entries {
@@ -447,7 +467,11 @@ func (a *API) downloadFile(w http.ResponseWriter, r *http.Request, source string
 		}
 		defer file.Close()
 		attachment(w, e.Name)
-		http.ServeContent(w, r, "", info.ModTime(), file)
+		var content io.ReadSeeker = file
+		if limit, _ := a.Speed(); limit > 0 { // sans limite, le système envoie le fichier sans recopie
+			content = a.paced(r, file)
+		}
+		http.ServeContent(w, r, "", info.ModTime(), content)
 		return
 	}
 	var offset int64
@@ -470,7 +494,7 @@ func (a *API) downloadFile(w http.ResponseWriter, r *http.Request, source string
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", offset, e.Size-1, e.Size))
 		w.WriteHeader(http.StatusPartialContent)
 	}
-	if n, err := io.Copy(w, in); err != nil || n != e.Size-offset {
+	if n, err := io.Copy(w, a.Pace.Reader(r.Context(), in)); err != nil || n != e.Size-offset {
 		panic(http.ErrAbortHandler)
 	}
 }

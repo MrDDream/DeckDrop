@@ -1,6 +1,7 @@
-import { File, FileArchive, FileAudio, FileImage, FileText, FileVideo, Folder, type LucideIcon } from "lucide-react";
+import { File, FileArchive, FileAudio, FileImage, FileText, FileVideo, Folder, Play, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Entry } from "./api";
+import { formatClock } from "./i18n";
 import { link } from "./link";
 import { openLocal } from "./local";
 import { isPacked, mediaKind } from "./media";
@@ -32,12 +33,13 @@ function pictureOf(src: string, e: Entry, big: boolean): { kind: "image" | "vide
 }
 
 /** Icône du type de fichier, remplacée par son contenu pour les images et les vidéos. */
-export function Thumb({ src, entry, big = false }: { src: string; entry: Entry; big?: boolean }) {
+export function Thumb({ src, entry, big = false, seconds }: { src: string; entry: Entry; big?: boolean; /** Durée déjà connue d'une vidéo. */ seconds?: number }) {
   const box = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [made, setMade] = useState<string>();
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [measured, setMeasured] = useState<number>();
   const picture = pictureOf(src, entry, big);
   const wanted = !!picture && !failed;
   const fromDisk = wanted && visible && !picture.url;
@@ -46,6 +48,7 @@ export function Thumb({ src, entry, big = false }: { src: string; entry: Entry; 
   useEffect(() => {
     setReady(false);
     setFailed(false);
+    setMeasured(undefined);
   }, [version]);
   useEffect(() => {
     if (!wanted || visible) return;
@@ -72,15 +75,21 @@ export function Thumb({ src, entry, big = false }: { src: string; entry: Entry; 
 
   const [, Icon, color] = entry.dir ? [null, Folder, "text-accent"] : (kinds.find(([test]) => test(entry.name)) ?? [null, File, "text-soft"]);
   const url = picture?.url ?? made;
+  const time = formatClock(seconds ?? measured);
   const style = `absolute inset-0 size-full ${big && picture?.kind === "image" ? "object-contain" : "object-cover"} transition-opacity ${ready ? "" : "opacity-0"}`;
   return (
-    <span ref={box} data-thumb={ready && wanted ? "ready" : undefined} className={`relative flex shrink-0 items-center justify-center overflow-hidden ${big ? "aspect-[4/3] w-full rounded-2xl bg-ink/50" : "size-9 rounded-lg"}`}>
-      {!(wanted && ready) && <Icon className={`${big ? "size-12" : "size-5"} ${color}`} strokeWidth={big ? 1.4 : 2} {...(entry.dir && { fill: "currentColor", fillOpacity: 0.2 })} />}
+    <span ref={box} data-thumb={ready && wanted ? "ready" : undefined} className={`relative flex shrink-0 items-center justify-center overflow-hidden ${big ? "aspect-[4/3] w-full rounded-2xl bg-ink/50" : "size-9 rounded-lg small:size-7"}`}>
+      {!(wanted && ready) && <Icon className={`${big ? "size-12 small:size-9" : "size-5 small:size-4"} ${color}`} strokeWidth={big ? 1.4 : 2} {...(entry.dir && { fill: "currentColor", fillOpacity: 0.2 })} />}
       {wanted && visible && url && (picture.kind === "image" ? (
         <img src={url} alt="" decoding="async" draggable={false} onLoad={() => setReady(true)} onError={() => setFailed(true)} className={style} />
       ) : (
-        <video src={`${url}#t=1`} muted playsInline preload="metadata" onLoadedData={() => setReady(true)} onError={() => setFailed(true)} className={`pointer-events-none ${style}`} />
+        <video src={`${url}#t=1`} muted playsInline preload="metadata" onLoadedMetadata={(e) => setMeasured(e.currentTarget.duration)} onLoadedData={() => setReady(true)} onError={() => setFailed(true)} className={`pointer-events-none ${style}`} />
       ))}
+      {big && time && (
+        <span className="absolute bottom-1.5 right-1.5 flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-medium tabular-nums text-white small:bottom-1 small:right-1 small:px-1.5">
+          <Play className="size-2.5 fill-current" /> {time}
+        </span>
+      )}
     </span>
   );
 }

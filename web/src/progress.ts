@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
 /** Un transfert en cours ou qui vient de finir, vu comme un simple volume d'octets. */
-export type Flow = { id: string; total: number; done: number; active: boolean; millis?: number };
-export type Progress = { total: number; done: number; rate: number; seconds: number };
+type Flow = { id: string; total: number; done: number; active: boolean; millis?: number };
+type Progress = { total: number; done: number; rate: number; seconds: number };
 
 /**
  * Mesure tous les transferts d'une même série. Le calcul se fait ici : l'horloge du Deck

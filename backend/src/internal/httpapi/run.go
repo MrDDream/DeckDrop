@@ -207,11 +207,12 @@ func (a *API) runnable(r *http.Request, path string) error {
 /* Options de lancement */
 
 func (a *API) steamApp(w http.ResponseWriter, r *http.Request) (steam.App, bool) {
-	id, fromSteam, ok := a.Games.App(r.PathValue("id"))
-	if !ok {
+	g, ok := a.Games.Get(r.PathValue("id"))
+	if !ok || g.App() == 0 {
 		failWith(w, fs.ErrNotExist)
+		return steam.App{}, false
 	}
-	return steam.App{ID: id, Steam: fromSteam}, ok
+	return steam.App{ID: g.App(), Steam: g.Steam}, true
 }
 
 func (a *API) gameOptions(w http.ResponseWriter, r *http.Request) {

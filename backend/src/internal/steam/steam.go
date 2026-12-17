@@ -125,6 +125,18 @@ func (c *Client) SetOptions(ctx context.Context, app App, options string) error 
 	return c.ask(ctx, "set_options", launch{app, options}, &out)
 }
 
+// SetCover remplace la jaquette d'un jeu par une image JPEG ou PNG.
+func (c *Client) SetCover(ctx context.Context, app App, image []byte, kind string) error {
+	var out any
+	return c.ask(ctx, "set_cover", map[string]any{"app": app.ID, "image": image, "type": kind}, &out)
+}
+
+// ClearCover rend à un jeu la jaquette donnée par Steam.
+func (c *Client) ClearCover(ctx context.Context, app App) error {
+	var out any
+	return c.ask(ctx, "clear_cover", app, &out)
+}
+
 func (c *Client) Add(ctx context.Context, s Shortcut) (uint32, error) {
 	var out struct {
 		App uint32 `json:"app"`

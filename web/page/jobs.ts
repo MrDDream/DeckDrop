@@ -23,7 +23,7 @@ export function freeName(src: string, dir: string, name: string, isDir: boolean)
 
 type Step = { from?: string; to: string; node: Node };
 type Work = { job: Job; speed: number; steps: Step[]; at: number; offset: number; skip: boolean; end?: () => void };
-export type Spec = { kind: Job["kind"]; src: string; dst?: string; dir?: string; paths: string[]; conflict?: string; name?: string; password?: string };
+export type Spec = { kind: Job["kind"]; src: string; dst?: string; dir?: string; paths: string[]; conflict?: string; name?: string; password?: string; only?: string[]; base?: string };
 const works: Work[] = [];
 let count = 0;
 
@@ -126,6 +126,7 @@ export function start(spec: Spec): Job {
   to.folder(dir);
   if (kind === "extract") return extract(spec, dst, dir);
   if (kind === "compress") return compress(spec, dir);
+  if (kind === "sync") return sync(spec, dir);
 
   const same = src === dst;
   const inside = (p: string) => same && (dir === p || dir.startsWith(`${p}/`));
@@ -155,6 +156,12 @@ export function start(spec: Spec): Job {
   return begin(spec, steps, speed, clean);
 }
 
+/** Copie seulement les fichiers choisis, chacun à la même place dans l'arrivée. */
+function sync({ only = [], ...spec }: Spec, dir: string): Job {
+  const root = spec.paths[0]!;
+  return begin(spec, only.map((p) => ({ to: join(dir, p), node: diskOf(spec.src).get(join(root, p)) })), 38 * MB);
+}
+
 /** L'archive garde la liste de son contenu : elle peut ensuite être extraite. */
 function compress(spec: Spec, dir: string): Job {
   const deck = disks.get("deck")!;
@@ -182,8 +189,9 @@ function extract(spec: Spec, dst: string, dir: string): Job {
       continue;
     }
     const folder = join(dir, freeName(dst, dir, archiveFolder(base(p)), true));
-    for (const [name, content] of Object.entries(inside)) {
-      steps.push({ to: join(folder, name), node: { dir: false, modified: Date.now(), ...(typeof content === "number" ? { size: content } : textFile(content)) } });
+    const wanted = (name: string) => !spec.only || spec.only.some((o) => name === o || name.startsWith(`${o}/`));
+    for (const [name, content] of Object.entries(inside).filter(([name]) => wanted(name))) {
+      steps.push({ to: join(folder, spec.base ? name.slice(spec.base.length + 1) : name), node: { dir: false, modified: Date.now(), ...(typeof content === "number" ? { size: content } : textFile(content)) } });
     }
   }
   const job = begin(spec, steps, 30 * MB);

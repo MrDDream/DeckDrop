@@ -6,7 +6,7 @@ import { isPaused, resumed, setPaused, thisTurn } from "./pause";
 import { createStore } from "./store";
 
 export type Conflict = "fail" | "replace" | "rename";
-export type Status = "waiting" | "sending" | "reconnecting" | "conflict" | "done" | "error" | "cancelled";
+type Status = "waiting" | "sending" | "reconnecting" | "conflict" | "done" | "error" | "cancelled";
 export type Upload = { key: number; name: string; src: string; dir: string; sub: string; size: number; sent: number; status: Status; relayed?: boolean; error?: string };
 
 type Task = Upload & { file: File; conflict: Conflict; abort: AbortController; id?: string; whole?: boolean; batch: Batch };
@@ -69,12 +69,12 @@ export function onUploadDone(listener: (src: string, dir: string) => void) {
 
 export const isBusy = (u: Upload) => u.status === "waiting" || u.status === "sending" || u.status === "reconnecting";
 
-export function addUploads(files: LocalFile[], src: string, dir: string) {
+export function addUploads(files: LocalFile[], src: string, dir: string, conflict: Conflict = "fail") {
   const batch: Batch = { started: performance.now(), tasks: [], noted: false };
   for (const { file, sub } of files) {
     batch.tasks.push({
       key: nextKey++, file, src, dir, sub, name: file.name, size: file.size, sent: 0,
-      status: "waiting", conflict: "fail", abort: new AbortController(), batch,
+      status: "waiting", conflict, abort: new AbortController(), batch,
     });
   }
   tasks.push(...batch.tasks);
