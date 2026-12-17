@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"deckdrop/internal/auth"
 	"deckdrop/internal/config"
 	"deckdrop/internal/control"
+	"deckdrop/internal/diag"
 	"deckdrop/internal/favorites"
 	"deckdrop/internal/files"
 	"deckdrop/internal/games"
@@ -30,11 +32,14 @@ import (
 	"deckdrop/internal/netinfo"
 	"deckdrop/internal/prefs"
 	"deckdrop/internal/remote"
+	"deckdrop/internal/script"
 	"deckdrop/internal/secure"
+	"deckdrop/internal/steam"
 	"deckdrop/internal/system"
 	"deckdrop/internal/trash"
 	"deckdrop/internal/update"
 	"deckdrop/internal/upload"
+	"deckdrop/internal/usage"
 	"deckdrop/internal/webui"
 )
 
@@ -49,6 +54,9 @@ type app struct {
 	cert    tls.Certificate
 	remotes *remote.Store
 	updates *update.Checker
+	jobs    *jobs.Manager
+	scripts *script.Runner
+	steam   *steam.Client
 
 	mu     sync.Mutex
 	server *http.Server
@@ -85,6 +93,8 @@ func run(settings, home string) error {
 	if err != nil {
 		return err
 	}
+	recent := &diag.Log{}
+	log.SetOutput(io.MultiWriter(os.Stderr, recent))
 	conn := control.New(os.Stdout)
 	a := &app{store: store, auth: authentication, inhibit: inhibit.New(), updates: update.New(version)}
 	defer a.inhibit.Close()
@@ -114,17 +124,44 @@ func run(settings, home string) error {
 	library := games.New(disk)
 	bin := trash.New(disk)
 	info := system.New(disk, library)
+	expire := func() {
+		if days := store.Get().TrashDays; days > 0 {
+			if n := bin.Expire(time.Duration(days) * 24 * time.Hour); n > 0 {
+				log.Printf("corbeille : %d élément(s) de plus de %d jours supprimé(s)", n, days)
+				info.Invalidate()
+			}
+		}
+	}
+	go func() {
+		for wait := time.Minute; ; wait = time.Hour { // le Deck reste rarement allumé longtemps
+			time.Sleep(wait)
+			expire()
+		}
+	}()
+	a.scripts, a.steam = script.New(disk.Home, a.inhibit.Hold), steam.New(conn.Emit)
+	defer a.scripts.StopAll()
 	api := &httpapi.API{
-		Auth: authentication, Files: disk, Uploads: upload.New(disk), Inhibit: a.inhibit,
+		Scripts: a.scripts, Steam: a.steam,
+		ScriptsOn: func() bool { return store.Get().Scripts },
+		Auth:      authentication, Files: disk, Uploads: upload.New(disk), Inhibit: a.inhibit,
 		Remotes: remotes, Trash: bin, Favorites: starred, Prefs: preferences, History: past, Games: library, System: info, Spool: spool,
 		Web: webui.Files(), Version: version, Hostname: netinfo.Hostname(),
+		Usage: usage.New(disk, library), Log: recent,
 		InBrowser: func() bool { return store.Get().InBrowser },
+		TrashAge:  func() int { return store.Get().TrashDays },
+		SetTrashAge: func(days int) error {
+			if err := store.Update(func(d *config.Data) { d.TrashDays = days }); err != nil {
+				return err
+			}
+			expire()
+			return nil
+		},
 		Uploaded: func(path string, size int64) {
 			conn.Emit("uploaded", map[string]any{"path": path, "size": size})
 		},
 	}
 	api.Jobs = jobs.New(jobs.Options{
-		Open: api.OpenAny, Trash: bin.Put, Awake: a.inhibit.Hold, Dir: ongoing, Forget: api.ForgetJob,
+		Open: api.OpenAny, Trash: bin.Put, Awake: a.inhibit.Hold, Dir: ongoing, Forget: api.ForgetJob, Moved: api.Moved,
 		Finished: func(j jobs.Job) {
 			info.Invalidate()
 			library.Invalidate()
@@ -136,6 +173,7 @@ func run(settings, home string) error {
 			conn.Emit("job", map[string]any{"kind": j.Kind, "state": j.State, "files": j.FilesDone, "errors": len(j.Errors)})
 		},
 	})
+	a.jobs = api.Jobs
 	a.handler = api.Handler()
 	// Les transferts interrompus attendent que DeckDrop soit allumé.
 	a.resume = sync.OnceFunc(func() { api.Jobs.Restore(interrupted) })
@@ -199,7 +237,35 @@ func (a *app) register(c *control.Conn) {
 		}
 		return a.auth.SetPassword(v.Password)
 	})
-	command("disable_auth", func(json.RawMessage) error { return a.auth.Disable() })
+	command("disable_auth", func(json.RawMessage) error {
+		a.scripts.StopAll() // ils exigent un mot de passe
+		return a.auth.Disable()
+	})
+	command("set_scripts", func(p json.RawMessage) error {
+		var v struct{ Scripts bool }
+		if err := json.Unmarshal(p, &v); err != nil {
+			return err
+		}
+		if v.Scripts && !a.auth.Enabled() {
+			return errors.New("active d'abord le mot de passe de DeckDrop")
+		}
+		if !v.Scripts {
+			a.scripts.StopAll()
+		}
+		return a.store.Update(func(d *config.Data) { d.Scripts = v.Scripts })
+	})
+	// Réponse du client Steam à un événement « steam ».
+	c.Handle("steam_result", func(p json.RawMessage) (any, error) {
+		var v struct {
+			ID, Error string
+			Result    json.RawMessage
+		}
+		if err := json.Unmarshal(p, &v); err != nil {
+			return nil, err
+		}
+		a.steam.Answer(v.ID, v.Result, v.Error)
+		return true, nil
+	})
 	command("logout_all", func(json.RawMessage) error { return a.auth.LogoutAll() })
 	command("set_storage", func(p json.RawMessage) error {
 		var v struct {
@@ -224,13 +290,71 @@ func (a *app) register(c *control.Conn) {
 		return a.store.Update(func(d *config.Data) { d.Autostart = v.Autostart })
 	})
 	command("test_awake", func(json.RawMessage) error { a.inhibit.Test(); return nil })
+	c.Handle("transfers", func(json.RawMessage) (any, error) { return a.transfers(), nil })
+	c.Handle("transfer", func(p json.RawMessage) (any, error) {
+		var v struct{ ID, Action string }
+		if err := json.Unmarshal(p, &v); err != nil {
+			return nil, err
+		}
+		var err error
+		switch v.Action {
+		case "pause", "resume":
+			err = a.jobs.Pause(v.ID, v.Action == "pause")
+		case "cancel":
+			a.jobs.Cancel(v.ID)
+		default:
+			err = jobs.ErrRequest
+		}
+		if errors.Is(err, jobs.ErrRequest) {
+			err = nil // déjà fini : la nouvelle liste le montre
+		}
+		return a.transfers(), err
+	})
 	c.Handle("link", func(json.RawMessage) (any, error) { return a.link() })
+}
+
+// transfer est un travail en cours, tel que le panneau du Deck le montre.
+type transfer struct {
+	ID        string `json:"id"`
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Count     int    `json:"count"`
+	State     string `json:"state"`
+	Paused    bool   `json:"paused"`
+	Waiting   bool   `json:"waiting"`
+	Pausable  bool   `json:"pausable"`
+	Files     int64  `json:"files"`
+	FilesDone int64  `json:"files_done"`
+	Bytes     int64  `json:"bytes"`
+	BytesDone int64  `json:"bytes_done"`
+}
+
+func (a *app) transfers() []transfer {
+	out := []transfer{}
+	for _, j := range a.jobs.List() {
+		if j.State != jobs.Queued && j.State != jobs.Running {
+			continue
+		}
+		out = append(out, transfer{
+			ID: j.ID, Kind: j.Kind, Name: title(j), Count: len(j.Paths), State: string(j.State), Paused: j.Paused, Waiting: j.Waiting,
+			Pausable: j.Kind != "trash" && j.Kind != "delete", Files: j.Files, FilesDone: j.FilesDone, Bytes: j.Bytes, BytesDone: j.BytesDone,
+		})
+	}
+	return out
+}
+
+// title est le nom à montrer : l'archive créée, sinon le premier élément.
+func title(j jobs.Job) string {
+	if j.Name != "" {
+		return j.Name
+	}
+	return filepath.Base(j.Paths[0])
 }
 
 // entry résume un travail terminé pour l'historique.
 func entry(j jobs.Job) history.Entry {
 	e := history.Entry{
-		Kind: j.Kind, Name: filepath.Base(j.Paths[0]), Count: len(j.Paths), Src: j.Src, Dst: j.Dst, Dir: j.Dir,
+		Kind: j.Kind, Name: title(j), Count: len(j.Paths), Src: j.Src, Dst: j.Dst, Dir: j.Dir,
 		State: string(j.State), Files: j.FilesDone, Bytes: j.BytesDone, Errors: j.Errors,
 	}
 	if !j.Started.IsZero() {
@@ -267,7 +391,7 @@ func (a *app) status() map[string]any {
 		"version": version, "enabled": d.Enabled, "running": running, "error": problem,
 		"port": d.Port, "urls": urls, "local_name": fmt.Sprintf("http://%s.local:%d", netinfo.Hostname(), d.Port),
 		"auth": d.AuthEnabled, "code": a.auth.Code(), "sessions": len(d.Sessions),
-		"autostart": d.Autostart, "in_browser": d.InBrowser, "update": a.updates.Available(),
+		"autostart": d.Autostart, "in_browser": d.InBrowser, "scripts": d.Scripts, "update": a.updates.Available(),
 		"awake": state, "awake_detail": detail,
 	}
 }

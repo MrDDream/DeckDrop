@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -144,6 +145,17 @@ func (s *Store) List() []Public {
 		out = append(out, c.public())
 	}
 	return out
+}
+
+// Describe donne le type des serveurs, et à part tout ce qui permettrait de les reconnaître.
+func (s *Store) Describe() (types, secrets []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range slices.AppendSeq(slices.Clone(s.list), maps.Values(s.visitors)) {
+		types = append(types, c.Type)
+		secrets = append(secrets, c.Name, c.Host, c.User, c.URL, c.Domain, c.Start, c.Password)
+	}
+	return types, secrets
 }
 
 func (s *Store) get(id string) (Config, bool) {

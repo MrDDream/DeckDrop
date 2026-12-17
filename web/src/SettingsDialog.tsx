@@ -1,10 +1,11 @@
-import { Database, Eye, Languages, LayoutPanelLeft, Palette, Settings, type LucideIcon } from "lucide-react";
+import { Bug, Database, Download, Eye, Languages, LayoutPanelLeft, Palette, Settings, type LucideIcon } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import type { Session, SystemInfo } from "./api";
-import { t } from "./i18n";
+import { api, errorCode, type Session, type SystemInfo } from "./api";
+import { errorText, reportText, t } from "./i18n";
 import { resetPanes } from "./panes";
 import { changeSettings, useSettings } from "./settings";
-import { Badge, Button, Dialog } from "./ui";
+import { Badge, Button, Dialog, openDialog } from "./ui";
 
 export function Choice<T extends string>({ label, icon, value, options, onChange }: { label: string; icon?: LucideIcon; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
@@ -81,9 +82,33 @@ export function SettingsDialog({ session, info, close }: { session: Session; inf
         >
           <LayoutPanelLeft className="size-4" /> {t("settings.layout")}
         </Button>
+        <Button className="flex w-full items-center justify-center gap-2" onClick={() => openDialog((close) => <ReportDialog close={close} />)}>
+          <Bug className="size-4" /> {t("settings.report")}
+        </Button>
         <p className="pt-1 text-center text-xs text-soft">
           {[`DeckDrop ${session.version}`, info?.os, info?.model].filter(Boolean).join(" · ")}
         </p>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Montre le rapport avant de l'enregistrer : c'est à la personne de juger ce qu'elle partage. */
+function ReportDialog({ close }: { close: () => void }) {
+  const report = useQuery({ queryKey: ["report"], queryFn: () => api<{ text: string }>("report"), gcTime: 0 });
+  const save = () => {
+    const url = URL.createObjectURL(new Blob([reportText(report.data!.text)], { type: "text/plain" }));
+    Object.assign(document.createElement("a"), { href: url, download: "DeckDrop-rapport.txt" }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+  return (
+    <Dialog title={t("settings.report")} icon={Bug} size="xl" close={close}>
+      <p className="text-sm text-soft">{t("settings.reportText")}</p>
+      <pre tabIndex={0} className="mt-4 max-h-[50dvh] select-text overflow-auto whitespace-pre-wrap break-words rounded-xl bg-ink p-4 text-xs">{report.data ? reportText(report.data.text) : (report.isError ? errorText(errorCode(report.error)) : "…")}</pre>
+      <div className="mt-5 flex justify-end">
+        <Button tone="accent" disabled={!report.data} className="flex items-center gap-2" onClick={save}>
+          <Download className="size-4" /> {t("settings.reportSave")}
+        </Button>
       </div>
     </Dialog>
   );

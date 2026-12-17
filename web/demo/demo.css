@@ -1,3 +1,4 @@
+:root { color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin: 0; background: #05070b; color: #dcdedf; font: 15px/1.45 "Motiva Sans", system-ui, sans-serif; }
 .deck { display: flex; min-height: 100dvh; background: #101113; }

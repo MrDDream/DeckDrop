@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Columns2, Download, EllipsisVertical, FolderOpen, Gamepad2, LayoutGrid, List, SearchX, TriangleAlert } from "lucide-react";
+import { Columns2, Download, EllipsisVertical, FolderOpen, Gamepad2, LayoutGrid, List, SearchX, Terminal, TriangleAlert } from "lucide-react";
 import { useState, type MouseEvent } from "react";
 import { baseName, download, favoriteItem } from "./actions";
 import { api, errorCode, type Game } from "./api";
@@ -7,6 +7,7 @@ import { errorText, formatSize, pair, t } from "./i18n";
 import { link } from "./link";
 import { PaneFrame } from "./PaneFrame";
 import { DECK, navigate, openBeside, setLook, type Pane } from "./panes";
+import { editLaunchOptions } from "./steam";
 import { below, IconButton, Message, notify, openMenu } from "./ui";
 
 let touch = false;
@@ -30,6 +31,8 @@ export function GamesPane({ pane }: { pane: Pane }) {
     setPicked(g.id);
     openMenu(at, [
       ...(g.folders ?? []).map((f) => ({ label: t(`games.${f.id}`), icon: FolderOpen, run: () => navigate(pane.id, { kind: "files", src: DECK, path: f.path }) })),
+      null,
+      { label: t("menu.options"), icon: Terminal, run: () => editLaunchOptions(g) },
       null,
       !!main && { label: t("menu.beside"), icon: Columns2, run: () => openBeside({ kind: "files", src: DECK, path: main.path }, pane.id) },
       !!main && { label: t("menu.downloadZip"), icon: Download, run: () => download({ src: DECK, entries: [{ name: baseName(main.path), path: main.path, dir: true, size: 0, modified: "" }] }) },

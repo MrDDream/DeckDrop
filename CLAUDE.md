@@ -1,8 +1,8 @@
 # DeckDrop
 
 Plugin Decky Loader qui sert une interface web pour gérer les fichiers du Steam Deck sur le réseau local.
-Déjà là : panneaux côte à côte, transferts avec pause et reprise, corbeille, favoris, éditeur de texte, vignettes et aperçu des images, vidéos et sons, extraction d'archives (ZIP, RAR, 7z, TAR), historique, accès au disque du poste, jeux avec jaquettes, stockage par catégorie, serveurs SFTP, FTP, SMB, WebDAV et S3.
-À venir : création d'archives, sauvegardes planifiées, analyse détaillée du stockage.
+Déjà là : panneaux côte à côte, transferts avec pause et reprise, corbeille, favoris, éditeur de texte, vignettes et aperçu des images, vidéos et sons, création (ZIP, TAR.ZST) et extraction (ZIP, RAR, 7z, TAR, avec mot de passe) d'archives, recherche dans les sous-dossiers, historique, accès au disque du poste, jeux avec jaquettes, stockage par catégorie et analyse détaillée, droits des fichiers, exécution de scripts, ajout de jeux à Steam, options de lancement, rapport de bug, serveurs SFTP, FTP, SMB, WebDAV et S3.
+À venir : sauvegardes planifiées.
 
 ## Règles
 
@@ -26,6 +26,7 @@ Déjà là : panneaux côte à côte, transferts avec pause et reprise, corbeill
 - `make install`, puis `make zip` : construit `out/DeckDrop-vX.Y.Z.zip`
 - `make test` : tests Go et Python ; `make e2e` : tests d'interface PC et mobile
 - `make test-serveurs` : connexions contre de vrais serveurs Docker (`DECKDROP_SERVEURS=1` active aussi le parcours SFTP de `make e2e`)
+- `make test-sudo` : demande de mot de passe d'un script avec le vrai `sudo`, dans un conteneur
 - `make page` : reconstruit la démo publique ; à relancer après un changement de l'interface ou de l'API, et avant une publication
 - `make demo` : faux Steam Deck, interface sur le port 8790 et panneau du plugin sur le port 8791 (`LANGUE=en` pour des fichiers aux noms anglais)
 
@@ -33,13 +34,18 @@ Déjà là : panneaux côte à côte, transferts avec pause et reprise, corbeill
 
 - HTTP par défaut : tout doit marcher sans service worker, `crypto.subtle` ni presse-papiers. Le même port répond aussi en HTTPS (certificat auto-signé, `internal/secure`), seulement pour l'accès au disque du poste dans Chrome et Edge
 - Pas de root : le serveur tourne avec l'utilisateur `deck`
+- Scripts (`internal/script`) : option éteinte par défaut, refusée sans mot de passe DeckDrop (`API.ScriptsAllowed`). Ils tournent dans un terminal virtuel ; un mot de passe ne part que si le terminal masque la saisie, et n'est jamais gardé ni journalisé
+- Ajout à Steam et options de lancement : le serveur émet « steam », `src/steam.ts` appelle `SteamClient` et répond par `steam_result`. Ne jamais écrire `shortcuts.vdf` : Steam l'écrase. Ne jamais proposer d'enregistrer des options sans avoir lu les actuelles
 - DeckDrop ne démarre pas tout seul à l'allumage du Deck, sauf option (`Booted` dans `internal/config`) ; une relance du plugin garde l'état
 - Éveil : Decky lance le plugin hors de la session, donc `internal/inhibit` demande le verrou par `systemd-run --user`
 - Les protections `Host`, `Origin` et `X-DeckDrop` restent actives même sans mot de passe
 - Ne jamais écraser un fichier sans accord explicite, sur le Deck comme sur le disque du poste (`web/src/diskjobs.ts`) ; écrire dans un fichier partiel puis renommer
 - Une suppression interrompue ne reprend jamais seule après un redémarrage
 - Le dossier des réglages n'est jamais accessible par l'API, et les mots de passe des serveurs ne sont jamais renvoyés en clair. Si l'option du plugin laisse favoris, réglages et serveurs au navigateur, il ne garde les serveurs que scellés (`internal/remote/seal.go`)
-- Mise à jour : `internal/update` compare avec la dernière version GitHub, Decky l'installe. Le ZIP joint doit s'appeler `DeckDrop-vX.Y.Z.zip`. À chaque version, changer aussi son URL dans les deux README
+- Mise à jour : `internal/update` compare avec la dernière version GitHub, Decky l'installe. Le ZIP joint doit s'appeler `DeckDrop-vX.Y.Z.zip` ; `.github/workflows/release.yml` le construit et le joint à la publication, après `scripts/version.py`. À chaque version, changer aussi son URL dans les deux README
+- Le mot de passe d'une archive ne s'écrit nulle part (`jobs.Secret`) : ni journal, ni historique, ni réponse de l'API
+- Le rapport de bug (`internal/diag`) retire noms de fichiers, adresses et comptes du journal (`diag.Clean`) : vérifier qu'un nouveau message du journal ressort bien nettoyé
+- Restes de jeux (`internal/games/leftovers.go`) : au moindre doute sur un jeu installé, ne pas le proposer
 - Refuser un dossier protégé avant de commencer un travail, pas élément par élément
 - Tout texte visible existe en français et en anglais (`web/src/i18n.ts`, `src/texts.ts`). Le serveur Go répond en français : ajouter la traduction de ses messages dans ces deux fichiers
 - Panneau du plugin : le style de Steam l'emporte sur celui des boutons, d'où les `!important` de `src/index.tsx` ; `web/demo/demo.css` imite ces règles

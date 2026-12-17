@@ -14,6 +14,7 @@ import (
 
 var (
 	errEncrypted = errors.New("archive protégée par un mot de passe")
+	errPassword  = errors.New("mot de passe incorrect")
 	errArchive   = errors.New("archive illisible ou endommagée")
 	errEmpty     = errors.New("archive vide")
 	errOutside   = errors.New("chemin refusé, il sort du dossier d'extraction")
@@ -54,12 +55,19 @@ func (j *job) extract(ctx context.Context, src, dst vfs.FS, p string) (clean boo
 	// Inventaire d'abord : rien n'est écrit si l'archive est illisible ou trop grosse.
 	var total, files int64
 	tops, loose := map[string]bool{}, false
-	err = walkArchive(real, match[2], func(m member) error {
+	password, sure := string(j.Password), false
+	err = walkArchive(real, match[2], password, func(m member) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if m.encrypted {
+		if m.encrypted && password == "" {
 			return errEncrypted
+		}
+		if m.encrypted && !sure && !m.dir && m.size != 0 {
+			if !m.unlocks() {
+				return errPassword
+			}
+			sure = true
 		}
 		parts, err := inside(m.name)
 		if err != nil || len(parts) == 0 {
@@ -127,7 +135,7 @@ func (j *job) extract(ctx context.Context, src, dst vfs.FS, p string) (clean boo
 		return nil
 	}
 
-	err = walkArchive(real, match[2], func(m member) error {
+	err = walkArchive(real, match[2], password, func(m member) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

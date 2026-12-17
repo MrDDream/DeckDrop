@@ -14,6 +14,13 @@ export const isArchive = (name: string) => archive.test(name) && !/\.part0*(?!1\
 /** Nom du dossier créé par une extraction, comme côté Deck. */
 export const archiveFolder = (name: string) => archive.exec(name)?.[1] ?? name;
 
+/** Script que le Deck sait exécuter, et programme que Steam sait lancer. Mêmes listes que côté Deck. */
+export const isScript = (name: string) => /\.(sh|bash|py)$/i.test(name);
+export const isProgram = (name: string) => /\.(exe|sh|appimage|x86_64|x86)$/i.test(name);
+
+/** Formats d'archive que le Deck sait créer. */
+export const archiveFormats = ["zip", "tar.zst"] as const;
+
 export const isPacked = (name: string) => isArchive(name) || /\.(rar|gz|xz|bz2|zst)$/i.test(name);
 
 /** « MKV », « INI »… Vide sans extension, comme souvent sous Linux. */

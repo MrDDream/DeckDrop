@@ -235,7 +235,7 @@ test("panneaux : largeur réglable", async ({ page, deck }) => {
 
 test("barre du haut : système et répartition du stockage", async ({ page, deck }, info) => {
   await scan(page, deck);
-  await page.getByRole("button", { name: "Stockage" }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Stockage" }).click();
   const detail = page.getByRole("dialog", { name: "Stockage" });
   await expect(detail).toContainText("Stockage interne");
   await expect(detail).toContainText("Jeux512 Mo");

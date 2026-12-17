@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -67,6 +68,9 @@ func (f *Files) Resolve(path string) (string, error) {
 	}
 	return real, nil
 }
+
+// Private indique si un chemin est celui des réglages de DeckDrop, ou dedans.
+func (f *Files) Private(path string) bool { return vfs.Within(path, f.private) }
 
 func (f *Files) ResolveDir(path string) (string, error) {
 	real, err := f.Resolve(path)
@@ -446,6 +450,26 @@ func (f *Files) Room(dir string) (uint64, error) {
 	return free, err
 }
 
+// Same indique si un élément et un dossier sont sur le même volume.
+func (f *Files) Same(path, dir string) bool {
+	a, err := os.Lstat(path)
+	b, err2 := os.Stat(dir)
+	return err == nil && err2 == nil && a.Sys().(*syscall.Stat_t).Dev == b.Sys().(*syscall.Stat_t).Dev
+}
+
+// Weigh additionne la taille des fichiers d'un dossier, sans suivre les liens.
+func Weigh(root string) (total int64) {
+	_ = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if info, err := d.Info(); err == nil {
+				total += info.Size()
+			}
+		}
+		return nil
+	})
+	return total
+}
+
 // Space renvoie l'espace libre et total du volume contenant path.
 func Space(path string) (free, total uint64, err error) {
 	var st syscall.Statfs_t
@@ -453,6 +477,18 @@ func Space(path string) (free, total uint64, err error) {
 		return 0, 0, err
 	}
 	return st.Bavail * uint64(st.Bsize), st.Blocks * uint64(st.Bsize), nil
+}
+
+// Kind nomme le système de fichiers : une limite d'exFAT explique bien des échecs.
+func Kind(path string) string {
+	var st syscall.Statfs_t
+	if syscall.Statfs(path, &st) != nil {
+		return "inconnu"
+	}
+	if name, ok := map[int64]string{unix.EXT4_SUPER_MAGIC: "ext4", unix.BTRFS_SUPER_MAGIC: "btrfs", unix.EXFAT_SUPER_MAGIC: "exFAT", unix.MSDOS_SUPER_MAGIC: "FAT", unix.F2FS_SUPER_MAGIC: "F2FS", unix.TMPFS_MAGIC: "tmpfs", 0x7366746e: "NTFS", unix.FUSE_SUPER_MAGIC: "FUSE"}[int64(st.Type)]; ok {
+		return name
+	}
+	return fmt.Sprintf("%#x", st.Type)
 }
 
 type Place struct {

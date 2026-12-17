@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ArrowDown, ArrowUp, CornerLeftUp, Download, EllipsisVertical,
-  FolderInput, FolderOpen, FolderUp, Laptop, LayoutGrid, List, ListX, LockKeyhole, PackageOpen, Plus, RefreshCw, SearchX, Trash2, TriangleAlert, Upload, X,
+  FolderInput, FolderOpen, FolderSearch, FolderUp, Laptop, LayoutGrid, List, ListX, LockKeyhole, PackageOpen, Plus, RefreshCw, SearchX, Trash2, TriangleAlert, Upload, X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { chooseFolder, clipboard, download, entryMenu, extract, folderMenu, locOf, openFile, paste, placeOf, remove, rename, sendHere, transfer, type Place } from "./actions";
@@ -13,20 +13,20 @@ import { addLocal, diskAccess, insideDisk, isDisk, readDrop, unlock, useDisks } 
 import { formatOf, isArchive, mediaKind } from "./media";
 import { DropHint, PaneFrame } from "./PaneFrame";
 import { PathBar, readFolder } from "./PathBar";
-import { DECK, LOCAL, navigate, type Pane, setLook } from "./panes";
+import { DECK, LOCAL, navigate, type Pane, setLook, type Sort } from "./panes";
+import { useSearch } from "./search";
 import { language, useSettings } from "./settings";
 import { Thumb } from "./Thumb";
 import { below, Button, IconButton, Message, notifyError, openMenu } from "./ui";
 import { addUploads } from "./uploads";
 
 const none: Entry[] = [];
+const byName: Sort = { by: "name", down: false };
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
 
 // Au doigt, un appui ouvre ; à la souris, il sélectionne et le double-clic ouvre.
 let touch = false;
 addEventListener("pointerdown", (e) => void (touch = e.pointerType === "touch"), true);
-
-type Sort = { by: "name" | "format" | "size" | "modified"; down: boolean };
 
 export function FilesPane({ pane }: { pane: Pane }) {
   usePlaces();
@@ -50,7 +50,9 @@ export function FilesPane({ pane }: { pane: Pane }) {
   const key = `${place?.src}:${place?.path}`;
   const [typing, setTyping] = useState(false);
   const [filter, setFilter] = useState<string>();
-  const [sort, setSort] = useState<Sort>({ by: "name", down: false });
+  const [deep, setDeep] = useState(false);
+  const sort = pane.sort ?? byName;
+  const setSort = (sort: Sort) => setLook(pane.id, { sort });
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [cursor, setCursor] = useState<string>();
   const anchor = useRef<string>(undefined);
@@ -64,12 +66,16 @@ export function FilesPane({ pane }: { pane: Pane }) {
     setCursor(undefined);
     setFilter(undefined);
     setTyping(false);
+    setDeep(false);
   }
   useEffect(() => void (list.current && (list.current.scrollTop = 0)), [key]);
 
-  const all = listing.data?.entries ?? none;
+  // Filtre étendu aux sous-dossiers : le Deck cherche, la liste montre ses résultats.
+  const found = useSearch(place?.src ?? DECK, place?.path ?? "/", filter ?? "", hidden, deep && !local && !!place);
+  const searching = deep && !!filter?.trim();
+  const all = searching ? found.entries : (listing.data?.entries ?? none);
   const entries = useMemo(() => {
-    const wanted = filter?.toLocaleLowerCase(lang);
+    const wanted = searching ? undefined : filter?.toLocaleLowerCase(lang);
     const names = new Intl.Collator(lang, { numeric: true, sensitivity: "base" });
     const way = sort.down ? -1 : 1;
     return all
@@ -79,7 +85,7 @@ export function FilesPane({ pane }: { pane: Pane }) {
         const order = sort.by === "format" ? names.compare(formatOf(a.name), formatOf(b.name)) : sort.by === "size" ? a.size - b.size : sort.by === "modified" ? Date.parse(a.modified) - Date.parse(b.modified) : 0;
         return way * (order || names.compare(a.name, b.name));
       });
-  }, [all, filter, hidden, lang, sort]);
+  }, [all, filter, searching, hidden, lang, sort]);
   // Un élément disparu ou masqué ne doit jamais rester visé par une action.
   const chosen = entries.filter((e) => selected.has(e.path));
 
@@ -132,7 +138,9 @@ export function FilesPane({ pane }: { pane: Pane }) {
     if (!place) return;
     const targets = selected.has(e.path) ? chosen : [e];
     if (!selected.has(e.path) && !touch) choose(e, "only");
-    openMenu(at, entryMenu(pane, place, targets, { open, select: () => choose(e, "toggle"), list: entries }), targets.length > 1 ? t("pane.selected", { n: targets.length }) : e.name);
+    const here = searching && targets.length === 1 ? { src: place.src, path: parentOf(e.path) } : place;
+    const reveal = searching && targets.length === 1 ? () => go(here.path) : undefined;
+    openMenu(at, entryMenu(pane, here, targets, { open, select: () => choose(e, "toggle"), list: entries, reveal }), targets.length > 1 ? t("pane.selected", { n: targets.length }) : e.name);
   };
   const showFolderMenu = (at: { x: number; y: number }) => {
     if (!place) return;
@@ -189,7 +197,24 @@ export function FilesPane({ pane }: { pane: Pane }) {
     <PaneFrame
       pane={pane}
       filter={filter}
-      setFilter={setFilter}
+      setFilter={(text) => {
+        setFilter(text);
+        if (text === undefined) setDeep(false);
+      }}
+      filterTools={
+        !local && place && (
+          <div className="flex items-center gap-3 px-3 pt-2 text-xs text-soft">
+            <button aria-pressed={deep} onClick={() => setDeep(!deep)} className={`flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-sm ${deep ? "bg-fill font-semibold text-white" : "bg-raised hover:text-fg"}`}>
+              <FolderSearch className="size-4" /> {t("search.deep")}
+            </button>
+            {searching && (
+              <span role="status" className="min-w-0 truncate tabular-nums">
+                {found.busy ? t("search.busy") : [t("search.found", { n: found.entries.length }), found.unread > 0 && t("search.unread", { n: found.unread })].filter(Boolean).join(" · ")}
+              </span>
+            )}
+          </div>
+        )
+      }
       tools={
         <>
           {(!local || disk) && <IconButton label={t("pane.refresh")} icon={RefreshCw} iconClass={listing.isFetching ? "animate-spin" : ""} onClick={() => void listing.refetch()} />}
@@ -223,7 +248,9 @@ export function FilesPane({ pane }: { pane: Pane }) {
             <p className="mt-1 max-w-xs text-sm text-soft">{t("local.lockedText", { name: place.path.split("/")[1]! })}</p>
             <Button tone="accent" className="mt-4" onClick={() => void unlock(place.path).catch(notifyError)}>{t("local.unlock")}</Button>
           </Message>
-        ) : refused ? (
+        ) : searching && found.error && !entries.length ? (
+          <Message icon={TriangleAlert} title={errorText(errorCode(found.error))} />
+        ) : refused && !searching ? (
           <Message icon={TriangleAlert} title={errorText(errorCode(listing.error))}>
             {detail && <p className="mt-1 max-w-sm break-words text-xs text-soft">{detail}</p>}
             <Button className="mt-4" onClick={() => void listing.refetch()}>{t("pane.retry")}</Button>
@@ -236,6 +263,7 @@ export function FilesPane({ pane }: { pane: Pane }) {
                 <Row
                   key={e.path}
                   entry={e}
+                  where={searching ? parentOf(e.path).slice(place!.path === "/" ? 1 : place!.path.length + 1) || "." : undefined}
                   src={place!.src}
                   grid={grid}
                   selected={selected.has(e.path)}
@@ -251,11 +279,12 @@ export function FilesPane({ pane }: { pane: Pane }) {
                   onDragStart={(ev) => startDrag(ev, { src: place!.src, entries: selected.has(e.path) ? chosen : [e], pane: pane.id, path: place!.path })}
                 />
               ))}
+              {searching && found.more && <p className="col-span-full px-3 py-4 text-center text-sm text-soft">{t("search.more", { n: found.entries.length })}</p>}
             </div>
           </>
         ) : local && place.path === "/" && listing.data ? (
           <LocalWelcome place={place} go={go} />
-        ) : listing.data && !listing.isPlaceholderData ? (
+        ) : searching && found.busy ? null : listing.data && !listing.isPlaceholderData ? (
           <Message icon={filter ? SearchX : FolderOpen} title={t(filter ? "pane.noMatch" : all.length ? "pane.onlyHidden" : "pane.empty")}>
             {!all.length && <p className="mt-1 text-sm text-soft">{t("pane.emptyHint")}</p>}
           </Message>
@@ -339,12 +368,12 @@ function Columns({ sort, setSort }: { sort: Sort; setSort: (s: Sort) => void }) 
 }
 
 type RowProps = {
-  src: string; grid: boolean;
+  src: string; grid: boolean; /** Dossier d'un résultat de recherche. */ where?: string;
   entry: Entry; selected: boolean; current: boolean; faded: boolean; target: boolean;
   onClick: (e: MouseEvent) => void; onOpen: () => void; onMenu: (at: { x: number; y: number }) => void; onDragStart: (e: React.DragEvent) => void;
 };
 
-function Row({ src, grid, entry, selected, current, faded, target, onClick, onOpen, onMenu, onDragStart }: RowProps) {
+function Row({ src, grid, where, entry, selected, current, faded, target, onClick, onOpen, onMenu, onDragStart }: RowProps) {
   const size = entry.broken ? t("pane.broken") : entry.dir ? "" : formatSize(entry.size);
   const format = entry.dir ? t("prop.folder") : formatOf(entry.name);
   const date = formatDate(entry.modified);
@@ -369,11 +398,11 @@ function Row({ src, grid, entry, selected, current, faded, target, onClick, onOp
   );
   if (grid) {
     return (
-      <div {...common} title={[entry.name, format, size, date].filter(Boolean).join(" · ")} className={`group relative select-none rounded-[18px] p-1.5 [contain-intrinsic-size:auto_160px] [content-visibility:auto] ${look}`}>
+      <div {...common} title={[where, entry.name, format, size, date].filter(Boolean).join(" · ")} className={`group relative select-none rounded-[18px] p-1.5 [contain-intrinsic-size:auto_160px] [content-visibility:auto] ${look}`}>
         <Thumb src={src} entry={entry} big />
         <div role="gridcell" className="px-1.5 pb-1 pt-1.5">
           <span className="block truncate text-sm">{entry.name}</span>
-          <span className="block truncate text-xs text-soft">{[format, size].filter(Boolean).join(" · ")}</span>
+          <span className="block truncate text-xs text-soft">{where ?? [format, size].filter(Boolean).join(" · ")}</span>
         </div>
         <div role="gridcell">{more}</div>
       </div>
@@ -384,6 +413,7 @@ function Row({ src, grid, entry, selected, current, faded, target, onClick, onOp
       <Thumb src={src} entry={entry} />
       <div role="gridcell" className="min-w-0 flex-1">
         <span className="block truncate text-sm max-md:text-[15px]">{entry.name}</span>
+        {where !== undefined && <span className="block truncate text-xs text-soft">{where}</span>}
         <span className="block truncate text-xs text-soft @md:hidden">{[!entry.dir && format, size, date].filter(Boolean).join(" · ")}</span>
       </div>
       <div role="gridcell" title={format} className="w-16 shrink-0 truncate text-xs text-soft @max-md:hidden">{format}</div>

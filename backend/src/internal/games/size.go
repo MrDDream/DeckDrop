@@ -1,13 +1,13 @@
 package games
 
 import (
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"deckdrop/internal/files"
 	"deckdrop/internal/vfs"
 )
 
@@ -171,7 +171,7 @@ func (l *Library) fillSizes(games []Game) {
 	go func() {
 		for _, dir := range todo {
 			at := time.Now() // un transfert pendant la mesure la laisse dater d'avant lui
-			size := dirSize(dir)
+			size := files.Weigh(dir)
 			l.mu.Lock()
 			l.sizes[dir] = measured{size, at}
 			l.mu.Unlock()
@@ -180,16 +180,4 @@ func (l *Library) fillSizes(games []Game) {
 		l.measuring = false
 		l.mu.Unlock()
 	}()
-}
-
-func dirSize(root string) (total int64) {
-	_ = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && d.Type().IsRegular() {
-			if info, err := d.Info(); err == nil {
-				total += info.Size()
-			}
-		}
-		return nil
-	})
-	return total
 }

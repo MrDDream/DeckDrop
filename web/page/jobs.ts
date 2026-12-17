@@ -23,7 +23,7 @@ export function freeName(src: string, dir: string, name: string, isDir: boolean)
 
 type Step = { from?: string; to: string; node: Node };
 type Work = { job: Job; speed: number; steps: Step[]; at: number; offset: number; skip: boolean; end?: () => void };
-export type Spec = { kind: Job["kind"]; src: string; dst?: string; dir?: string; paths: string[]; conflict?: string };
+export type Spec = { kind: Job["kind"]; src: string; dst?: string; dir?: string; paths: string[]; conflict?: string; name?: string; password?: string };
 const works: Work[] = [];
 let count = 0;
 
@@ -98,8 +98,14 @@ function advance(w: Work, seconds: number) {
   }
   if (w.at < w.steps.length) return;
   w.end?.();
+  if (job.kind === "move") job.renamed = job.paths.filter((p) => !diskOf(job.src).nodes.has(p)).map((p) => ({ from: p, to: join(job.dir, base(p)) }));
+  moved(job);
   finish(w, "done");
 }
+
+/** Les favoris d'un élément déplacé le suivent, comme sur le Deck. */
+let moved: (job: Job) => void = () => {};
+export const onMoved = (act: typeof moved) => void (moved = act);
 
 export function start(spec: Spec): Job {
   const { kind, src, paths, conflict = "" } = spec;
@@ -119,6 +125,7 @@ export function start(spec: Spec): Job {
   const to = diskOf(dst);
   to.folder(dir);
   if (kind === "extract") return extract(spec, dst, dir);
+  if (kind === "compress") return compress(spec, dir);
 
   const same = src === dst;
   const inside = (p: string) => same && (dir === p || dir.startsWith(`${p}/`));
@@ -148,13 +155,30 @@ export function start(spec: Spec): Job {
   return begin(spec, steps, speed, clean);
 }
 
+/** L'archive garde la liste de son contenu : elle peut ensuite être extraite. */
+function compress(spec: Spec, dir: string): Job {
+  const deck = disks.get("deck")!;
+  let name = spec.name!;
+  if (deck.nodes.has(join(dir, name))) {
+    if (!spec.conflict) throw new Refusal(409, "conflict", { names: [name] });
+    const [, stem, ext] = /^(.+)\.(zip|tar\.zst)$/.exec(name)!;
+    if (spec.conflict === "rename") for (let i = 1; deck.nodes.has(join(dir, name)); i++) name = `${stem} (${i}).${ext}`;
+  }
+  const inside: Record<string, number> = {};
+  for (const p of spec.paths) for (const [path, node] of deck.tree(p)) if (!node.dir) inside[base(p) + path.slice(p.length)] = node.size;
+  const size = Math.round(Object.values(inside).reduce((a, b) => a + b, 0));
+  const job = begin(spec, [{ to: join(dir, name), node: { dir: false, size, modified: Date.now(), inside } }], 90 * MB);
+  job.name = name;
+  return job;
+}
+
 function extract(spec: Spec, dst: string, dir: string): Job {
   const steps: Step[] = [];
   const errors: string[] = [];
   for (const p of spec.paths) {
     const { inside } = disks.get("deck")!.get(p);
     if (!inside) {
-      errors.push(`${base(p)} : ${say("la démo n'extrait que mods.zip", "the demo only extracts mods.zip")}`);
+      errors.push(`${base(p)} : ${say("la démo n'extrait que mods.zip et tes propres archives", "the demo only extracts mods.zip and archives you made")}`);
       continue;
     }
     const folder = join(dir, freeName(dst, dir, archiveFolder(base(p)), true));
@@ -197,13 +221,17 @@ export function cancel(id: string) {
   else works.splice(works.indexOf(work), 1);
 }
 
-export function restore(id: string) {
-  const item = trash.get(id);
-  if (!item) throw new Refusal(404, "not_found");
+export function restore(ids: string[], conflict = "") {
   const disk = disks.get("deck")!;
-  if (disk.nodes.has(item.from)) throw new Refusal(409, "exists");
-  for (const [path, node] of item.nodes) disk.put(path, node);
-  trash.delete(id);
+  const items = ids.flatMap((id) => (trash.has(id) ? [[id, trash.get(id)!] as const] : []));
+  const names = items.filter(([, i]) => disk.nodes.has(i.from)).map(([, i]) => i.name);
+  if (names.length && !conflict) throw new Refusal(409, "conflict", { names });
+  for (const [id, item] of items) {
+    if (disk.nodes.has(item.from) && conflict === "skip") continue;
+    const to = join(parent(item.from), freeName("deck", parent(item.from), item.name, item.nodes[0]![1].dir));
+    for (const [path, node] of item.nodes) disk.put(to + path.slice(item.from.length), node);
+    trash.delete(id);
+  }
 }
 
 export const forgetServer = () => works.splice(0, works.length, ...works.filter((w) => w.job.src !== NAS && w.job.dst !== NAS));

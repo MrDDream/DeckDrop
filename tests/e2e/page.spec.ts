@@ -40,6 +40,10 @@ const mobile = () => test.info().project.name === "mobile";
 const deck = (page: Page) => page.locator("[data-pane=deck]");
 const row = (scope: ReturnType<typeof deck>, name: string) => scope.getByRole("row").filter({ hasText: name });
 const item = (page: Page, name: string | RegExp) => page.getByRole("menuitem", { name });
+async function places(page: Page, name: string) {
+  if (mobile()) await page.getByRole("button", { name: "Emplacements" }).tap();
+  await page.getByRole("navigation").getByRole("button", { name, exact: true }).click();
+}
 const actions = (page: Page, name: string) => deck(page).getByRole("button", { name: `Actions : ${name}` }).click();
 
 test("démo : depuis le site, dans sa langue", async ({ page, site }) => {
@@ -118,11 +122,7 @@ test("démo : envoi, corbeille, extraction et éditeur", async ({ page, site }, 
 
 test("démo : jeux, aperçu et archive d'un dossier", async ({ page, site }, info) => {
   await page.goto(`${site}demo/?lang=fr`);
-  const places = async (name: string) => {
-    if (mobile()) await page.getByRole("button", { name: "Emplacements" }).tap();
-    await page.getByRole("navigation").getByRole("button", { name, exact: true }).click();
-  };
-  await places("Jeux");
+  await places(page, "Jeux");
   const games = page.locator("[data-pane=games]");
   const cover = games.getByRole("button", { name: "Turbo Comète", exact: true }).locator("img");
   await expect.poll(() => cover.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(300);
@@ -130,7 +130,7 @@ test("démo : jeux, aperçu et archive d'un dossier", async ({ page, site }, inf
   await expect.poll(() => cover.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(64);
   await page.screenshot({ path: info.outputPath("jeux.png") });
 
-  await places("Dossier personnel");
+  await places(page, "Dossier personnel");
   const open = async (name: string) => (mobile() ? row(deck(page), name).first().tap() : row(deck(page), name).first().dblclick());
   await open("Pictures");
   await expect(row(deck(page), "Captures")).toBeVisible();
@@ -144,4 +144,77 @@ test("démo : jeux, aperçu et archive d'un dossier", async ({ page, site }, inf
   await open("Captures");
   await open("capture-02.png");
   await expect.poll(() => page.getByRole("dialog").getByRole("img", { name: "capture-02.png" }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(640);
+});
+
+test("démo : archive, recherche, analyse et corbeille", async ({ page, site }, info) => {
+  await page.goto(`${site}demo/?lang=fr`);
+  await actions(page, "À essayer.txt");
+  await item(page, "Compresser…").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Compresser" }).click();
+  await expect(row(deck(page), "À essayer.zip")).toBeVisible();
+
+  await places(page, "Dossier personnel");
+  await deck(page).getByRole("button", { name: "Filtrer" }).click();
+  await page.keyboard.type("capture-02");
+  await deck(page).getByRole("button", { name: "Chercher dans les sous-dossiers" }).click();
+  await expect(row(deck(page), "capture-02.png")).toContainText("Pictures/Captures");
+
+  await places(page, "Stockage");
+  const usage = page.locator("[data-pane=usage]");
+  await usage.getByRole("tab", { name: "Restes de jeux" }).click();
+  await expect(usage.getByRole("listitem")).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath("analyse.png") });
+  await usage.getByRole("button", { name: /^Actions/ }).click();
+  await item(page, /^Mettre à la corbeille/).click();
+  await expect(usage.getByRole("tab", { name: "Restes de jeux" })).toBeHidden();
+  await places(page, "Corbeille");
+  const trash = page.locator("[data-pane=trash]");
+  await trash.getByRole("button", { name: /^Restaurer : 9300010/ }).click();
+  await expect(trash.getByText("9300010")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Paramètres" }).click();
+  await page.getByRole("button", { name: "Rapport de bug" }).click();
+  await expect(page.getByRole("dialog", { name: "Rapport de bug" }).locator("pre")).toContainText("DeckDrop");
+});
+
+test("démo : script, droits et ajout à Steam", async ({ page, site }) => {
+  await page.goto(`${site}demo/?lang=fr`);
+  await actions(page, "nettoyer-cache.sh");
+  await item(page, "Droits…").click();
+  await page.getByRole("checkbox", { name: "Propriétaire : Exécution" }).check();
+  await page.getByRole("button", { name: "Appliquer" }).click();
+  await actions(page, "nettoyer-cache.sh");
+  await item(page, "Droits…").click();
+  await expect(page.getByRole("dialog")).toContainText("744");
+  await page.getByRole("dialog").getByRole("button", { name: "Annuler" }).click();
+
+  await actions(page, "nettoyer-cache.sh");
+  await item(page, "Exécuter…").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Exécuter", exact: true }).click();
+  const box = page.getByRole("dialog", { name: "nettoyer-cache.sh" });
+  await box.getByLabel("Mot de passe", { exact: true }).fill("demo");
+  await page.keyboard.press("Enter");
+  await expect(box.getByRole("status")).toHaveText("Terminé");
+  await expect(box.locator("pre")).not.toContainText("demo\n");
+  await box.getByRole("button", { name: "Fermer" }).last().click();
+
+  if (mobile()) await page.getByRole("button", { name: "Annuler la sélection" }).tap(); // laissée par le menu
+  if (mobile()) await row(deck(page), "Puits sans fond").tap();
+  else await row(deck(page), "Puits sans fond").dblclick();
+  await actions(page, "Puits sans fond.exe");
+  await item(page, "Ajouter à Steam…").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Ajouter", exact: true }).click();
+  await expect(page.getByText("« Puits sans fond » ajouté à Steam")).toBeVisible();
+
+  await places(page, "Jeux");
+  for (const value of ["", "mangohud %command%"]) {
+    await page.locator("[data-pane=games]").getByRole("button", { name: "Actions : Puits sans fond" }).click();
+    await item(page, "Options de lancement…").click();
+    const field = page.getByRole("dialog").getByRole("textbox");
+    await expect(field).toHaveValue(value);
+    if (value) break;
+    await field.fill("mangohud %command%");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toBeHidden();
+  }
 });

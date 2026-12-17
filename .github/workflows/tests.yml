@@ -1,0 +1,41 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/src/go.mod
+          cache-dependency-path: backend/src/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm install --global pnpm@12
+      - run: make install
+      # Compile tout, puis lance les tests Go et Python.
+      - run: make test
+      - run: cd tests && pnpm exec playwright install --with-deps --only-shell chromium
+      - run: make e2e
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: tests/test-results
+          retention-days: 7

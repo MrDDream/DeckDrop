@@ -1,11 +1,12 @@
 import { addEventListener, callable, definePlugin, removeEventListener, toaster } from "@decky/api";
-import { ConfirmModal, DialogButton, Focusable, ModalRoot, PanelSection, showModal, TextField, Toggle } from "@decky/ui";
+import { ConfirmModal, DialogButton, Focusable, ModalRoot, NavEntryPositionPreferences, PanelSection, showModal, TextField, Toggle } from "@decky/ui";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState, type ReactNode } from "react";
-import { FaCheck, FaCog, FaDatabase, FaDownload, FaLanguage, FaLock, FaLockOpen, FaMoon, FaNetworkWired, FaPowerOff, FaQrcode } from "react-icons/fa";
+import { FaArchive, FaBoxOpen, FaCheck, FaCog, FaCopy, FaDatabase, FaDownload, FaFileExport, FaLanguage, FaLock, FaLockOpen, FaMoon, FaNetworkWired, FaPause, FaPlay, FaPowerOff, FaQrcode, FaTerminal, FaTimes, FaTrash } from "react-icons/fa";
 import { Glyph, Logo } from "./logo";
+import { answerSteam, type Question } from "./steam";
 import { createStore } from "./store";
-import { answer, changeLang, lang, texts, useTexts, type Lang } from "./texts";
+import { amount, answer, changeLang, lang, texts, useTexts, type Lang } from "./texts";
 
 type Status = {
   version: string;
@@ -22,7 +23,23 @@ type Status = {
   awake_detail: string;
   in_browser: boolean;
   autostart: boolean;
+  scripts: boolean;
   update: { version: string; url: string; hash: string } | null;
+};
+
+type Transfer = {
+  id: string;
+  kind: "copy" | "move" | "extract" | "compress" | "trash" | "delete";
+  name: string;
+  count: number;
+  state: "queued" | "running";
+  paused: boolean;
+  waiting: boolean;
+  pausable: boolean;
+  files: number;
+  files_done: number;
+  bytes: number;
+  bytes_done: number;
 };
 
 const call = callable<[method: string, params?: object], any>("call");
@@ -99,23 +116,65 @@ function SettingsModal({ closeModal }: { closeModal?: () => void }) {
         onOK={() => void run("set_storage", { in_browser: browser })}
       />,
     );
+  const allowScripts = (scripts: boolean) => {
+    if (!scripts) return void run("set_scripts", { scripts });
+    showModal(
+      <ConfirmModal
+        strTitle={text.scriptsTitle}
+        strDescription={<><Rounded />{text.scriptsText}</>}
+        strOKButtonText={text.allow}
+        strCancelButtonText={text.cancel}
+        bDestructiveWarning
+        onOK={() => void run("set_scripts", { scripts })}
+      />,
+    );
+  };
   const languages: [Lang, string][] = [["auto", text.auto], ["fr", "Français"], ["en", "English"]];
   return (
     <ModalRoot closeModal={closeModal} onCancel={closeModal}>
       <Rounded />
       <style>{style}</style>
       <div style={heading}>{text.settings}</div>
-      <div className="deckdrop settings">
-        <div className="card">
-          <Heading icon={<FaLanguage />} label={text.lang} help={text.langHelp} />
-          <Focusable className="pills" flow-children="horizontal">
-            {languages.map(([id, label]) => (
-              <Pill key={id} chosen={chosen === id} onClick={() => changeLang(id)}>{label}</Pill>
-            ))}
-          </Focusable>
-        </div>
+      {/* Deux colonnes : l'écran du Deck est large mais peu haut. */}
+      <Focusable className="deckdrop settings" flow-children="horizontal">
+        <Focusable className="column" flow-children="vertical" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_Y}>
+          <div className="card">
+            <Heading icon={<FaLanguage />} label={text.lang} help={text.langHelp} />
+            <Focusable className="pills" flow-children="horizontal">
+              {languages.map(([id, label]) => (
+                <Pill key={id} chosen={chosen === id} onClick={() => changeLang(id)}>{label}</Pill>
+              ))}
+            </Focusable>
+          </div>
+          {status && (
+            <>
+              <div className="card">
+                <Heading icon={<FaNetworkWired />} label={text.port} help={text.portHelp} />
+                <Focusable className="pills" flow-children="horizontal">
+                  <TextField value={port ?? String(status.port)} mustBeNumeric aria-label={text.port} onChange={(e) => setPort(e.target.value)} />
+                  <Pill
+                    disabled={busy || port === undefined || port === String(status.port)}
+                    onClick={() => void run("set_port", { port: Number(port) || 0 }).then((done) => done && setPort(undefined))}
+                  >
+                    {text.apply}
+                  </Pill>
+                </Focusable>
+              </div>
+              <div className="card">
+                <div className="line">
+                  <div className="badge"><FaMoon /></div>
+                  <div className="grow">
+                    <div className="label">{text.awake}</div>
+                    <div className="soft" role="status">{awake ?? text.awakeHelp}</div>
+                  </div>
+                  <div className="small"><Pill disabled={busy} onClick={testAwake}>{text.test}</Pill></div>
+                </div>
+              </div>
+            </>
+          )}
+        </Focusable>
         {status && (
-          <>
+          <Focusable className="column" flow-children="vertical" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_Y}>
             <div className="card">
               <div className="line">
                 <div className="badge"><FaPowerOff /></div>
@@ -124,6 +183,16 @@ function SettingsModal({ closeModal }: { closeModal?: () => void }) {
                   <div className="soft">{status.autostart ? text.autostartOn : text.autostartOff}</div>
                 </div>
                 <Toggle value={status.autostart} disabled={busy} onChange={(autostart) => void run("set_autostart", { autostart })} />
+              </div>
+            </div>
+            <div className="card">
+              <div className="line">
+                <div className="badge"><FaTerminal /></div>
+                <div className="grow">
+                  <div className="label">{text.scripts}</div>
+                  <div className="soft">{!status.auth ? text.scriptsLocked : status.scripts ? text.scriptsOn : text.scriptsOff}</div>
+                </div>
+                <Toggle value={status.scripts && status.auth} disabled={busy || !status.auth} onChange={allowScripts} />
               </div>
             </div>
             <div className="card">
@@ -137,31 +206,9 @@ function SettingsModal({ closeModal }: { closeModal?: () => void }) {
               </Focusable>
               <div className="soft">{status.in_browser ? text.inBrowserHelp : text.onDeckHelp}</div>
             </div>
-            <div className="card">
-              <Heading icon={<FaNetworkWired />} label={text.port} help={text.portHelp} />
-              <Focusable className="pills" flow-children="horizontal">
-                <TextField value={port ?? String(status.port)} mustBeNumeric aria-label={text.port} onChange={(e) => setPort(e.target.value)} />
-                <Pill
-                  disabled={busy || port === undefined || port === String(status.port)}
-                  onClick={() => void run("set_port", { port: Number(port) || 0 }).then((done) => done && setPort(undefined))}
-                >
-                  {text.apply}
-                </Pill>
-              </Focusable>
-            </div>
-            <div className="card">
-              <div className="line">
-                <div className="badge"><FaMoon /></div>
-                <div className="grow">
-                  <div className="label">{text.awake}</div>
-                  <div className="soft" role="status">{awake ?? text.awakeHelp}</div>
-                </div>
-                <div className="small"><Pill disabled={busy} onClick={testAwake}>{text.test}</Pill></div>
-              </div>
-            </div>
-          </>
+          </Focusable>
         )}
-      </div>
+      </Focusable>
     </ModalRoot>
   );
 }
@@ -250,6 +297,8 @@ function Content() {
           )}
         </div>
 
+        <Transfers />
+
         <div className="card">
           <div className="line">
             <div className="badge">{auth ? <FaLock /> : <FaLockOpen />}</div>
@@ -287,6 +336,57 @@ function Content() {
   );
 }
 
+const kinds = { copy: FaCopy, move: FaFileExport, extract: FaBoxOpen, compress: FaArchive, trash: FaTrash, delete: FaTrash };
+
+/** Transferts lancés depuis la page web, pour les suivre quand elle est fermée. */
+function Transfers() {
+  const text = useTexts();
+  const [list, setList] = useState<Transfer[]>([]);
+  const [busy, setBusy] = useState(false);
+  const active = list.length > 0;
+  useEffect(() => {
+    const refresh = () => call("transfers").then(setList, () => {});
+    refresh();
+    const timer = setInterval(refresh, active ? 1000 : 4000);
+    return () => clearInterval(timer);
+  }, [active]);
+  const act = async (id: string, action: "pause" | "resume" | "cancel") => {
+    setBusy(true);
+    await call("transfer", { id, action }).then(setList, failed);
+    setBusy(false);
+  };
+  return list.map((x) => {
+    const Icon = kinds[x.kind];
+    const part = x.bytes ? x.bytes_done / x.bytes : x.files ? x.files_done / x.files : 0;
+    const percent = Math.min(100, Math.floor(part * 100));
+    const state = x.paused ? text.paused : x.waiting ? text.waiting : x.state === "queued" ? text.queued : x.bytes ? `${percent} % · ${amount(x.bytes_done)} / ${amount(x.bytes)}` : text.preparing;
+    const name = x.count > 1 && x.kind !== "compress" ? `${x.name} + ${x.count - 1}` : x.name;
+    return (
+      <div className="card" key={x.id}>
+        <div className="line">
+          <div className="badge"><Icon /></div>
+          <div className="grow">
+            <div className="label">{text.kinds[x.kind]}</div>
+            <div className="soft name-line">{name}</div>
+          </div>
+        </div>
+        <div className="bar" role="progressbar" aria-label={name} aria-valuenow={percent}><i style={{ width: `${percent}%` }} /></div>
+        <div className="soft">{state}</div>
+        <Focusable className="pills" flow-children="horizontal">
+          {x.pausable && (
+            <Pill disabled={busy} onClick={() => void act(x.id, x.paused ? "resume" : "pause")}>
+              {x.paused ? <FaPlay /> : <FaPause />} {x.paused ? text.resume : text.pause}
+            </Pill>
+          )}
+          <Pill disabled={busy} onClick={() => void act(x.id, "cancel")}>
+            <FaTimes /> {text.cancel}
+          </Pill>
+        </Focusable>
+      </div>
+    );
+  });
+}
+
 const Pill = ({ main, chosen, ...props }: { main?: boolean; chosen?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) => (
   <DialogButton className={`pill ${main ? "main" : ""} ${chosen ? "chosen" : ""}`} aria-pressed={chosen} {...props}>
     {chosen && <FaCheck />}
@@ -318,8 +418,21 @@ const gear = `
 // « gpfocus » est la classe que Steam ajoute à l'élément visé par la manette.
 const style = `
 .deckdrop { display: flex; flex-direction: column; gap: 12px; margin: 4px 0 8px; }
-.deckdrop.settings { max-height: calc(100vh - 200px); margin: 14px 0 0; border-radius: 22px; overflow-y: auto; }
+.deckdrop.settings { max-height: calc(100vh - 200px); margin: 14px -16px 0 0; padding-right: 5px; border-radius: 22px 0 0 22px; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #55585f transparent; }
 .deckdrop.settings > * { flex: none; }
+.deckdrop .column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@media (min-width: 760px) {
+  .DialogContent:has(.settings) { width: 880px !important; min-width: 0 !important; max-width: 94vw !important; }
+  .deckdrop.settings { flex-direction: row; }
+  .deckdrop.settings > .column { flex: 1 1 0; }
+  .deckdrop .column > .card { flex: 1 0 auto; justify-content: center; }
+}
+@media (max-height: 620px) {
+  .deckdrop.settings, .deckdrop .column { gap: 8px; }
+  .deckdrop.settings { margin-top: 10px; }
+  .deckdrop.settings .card { gap: 7px; padding: 8px 12px; }
+  .deckdrop.settings .pill { min-height: 34px; padding: 6px 10px !important; }
+}
 .deckdrop .card { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 22px; background: rgba(255,255,255,.06); }
 .deckdrop .hero.on { background: rgba(255,255,255,.1); }
 .deckdrop .update { background: rgba(255,255,255,.1); }
@@ -337,6 +450,9 @@ const style = `
 .deckdrop .also { margin-top: 3px; font-size: 12px; font-weight: 400; color: #a9b0ba; }
 .deckdrop .badge { display: flex; flex: none; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.1); color: #e3e6ea; }
 .deckdrop .code { color: #fff; font-size: 25px; font-weight: 700; letter-spacing: .14em; text-align: center; }
+.deckdrop .name-line { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.deckdrop .bar { height: 6px; border-radius: 99px; background: rgba(0,0,0,.35); overflow: hidden; }
+.deckdrop .bar i { display: block; height: 100%; border-radius: 99px; background: #e3e6ea; transition: width .4s linear; }
 .deckdrop .center { text-align: center; }
 .deckdrop .pills { display: flex; gap: 8px; }
 .deckdrop .pills > * { flex: 1 1 0 !important; min-width: 0; }
@@ -414,9 +530,11 @@ export default definePlugin(() => {
   });
   // Copies lancées depuis l'interface web : utile quand la page est fermée.
   const jobs = addEventListener<[{ kind: string; state: string; files: number; errors: number }]>("job", ({ kind, state, files, errors }) => {
-    if (!["copy", "move", "extract"].includes(kind) || state === "cancelled") return;
+    if (!["copy", "move", "extract", "compress"].includes(kind) || state === "cancelled") return;
     toaster.toast({ title: errors ? texts().jobErrors : texts().jobDone, body: `${files} ${texts().files}` });
   });
+  // La page web passe par le client Steam pour ajouter ou régler un jeu.
+  const steam = addEventListener<[Question]>("steam", (question) => void answerSteam(question));
   return {
     name: "DeckDrop",
     titleView: <Title />,
@@ -426,6 +544,7 @@ export default definePlugin(() => {
       clearTimeout(timer);
       removeEventListener("uploaded", listener);
       removeEventListener("job", jobs);
+      removeEventListener("steam", steam);
     },
   };
 });

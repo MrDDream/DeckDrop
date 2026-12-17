@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, CircleAlert, LoaderCircle, Pause, Play, RotateCw, X } from "lucide-react";
+import { Check, CircleAlert, KeyRound, LoaderCircle, Pause, Play, RotateCw, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { baseName, sourceName } from "./actions";
 import { api, post, type HistoryEntry, type Job } from "./api";
-import { client, refreshAll } from "./client";
+import { askPassword } from "./archives";
+import { client, moveFavorites, refreshAll } from "./client";
 import { dropDiskJob, isDiskJob, pauseDiskJob, retryDiskJob, useDiskJobs } from "./diskjobs";
 import { deckText, errorText, formatDuration, formatRate, formatSize, pair, t } from "./i18n";
 import { usePaused } from "./pause";
@@ -12,7 +13,7 @@ import { notify, notifyError } from "./ui";
 import { cancelUpload, clearFinished, isBusy, onUploadDone, pauseUploads, resolveConflicts, retryFailed, retryUpload, useUploads, type Upload } from "./uploads";
 
 const running = (j: Job) => j.state === "queued" || j.state === "running";
-const pausable = (j: Job) => running(j) && (j.kind === "copy" || j.kind === "move" || j.kind === "extract");
+const pausable = (j: Job) => running(j) && (j.kind === "copy" || j.kind === "move" || j.kind === "extract" || j.kind === "compress");
 const refreshJobs = () => void client.invalidateQueries({ queryKey: ["jobs"] });
 
 const pauseJob = (j: Job, on: boolean) => (isDiskJob(j) ? pauseDiskJob(j.id, on) : void post(`jobs/${j.id}/${on ? "pause" : "resume"}`).then(refreshJobs, notifyError));
@@ -28,7 +29,8 @@ export function Transfers() {
   const [recent, setRecent] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
-  const ended = useRef(new Map<string, boolean>());
+  /** Date de fin de chaque travail, vide tant qu'il tourne : un nouvel essai très court change la date. */
+  const ended = useRef(new Map<string, string>());
   const diskJobs = useDiskJobs();
   const jobs = useQuery({
     queryKey: ["jobs"],
@@ -54,18 +56,21 @@ export function Transfers() {
   useEffect(() => {
     if (!jobs) return;
     const first = ended.current.size === 0 && !ended.current.has("");
-    ended.current.set("", true);
+    ended.current.set("", "");
     let changed = false;
     const fresh = new Set<string>();
     for (const j of jobs) {
       const before = ended.current.get(j.id);
-      if (!running(j) && before !== true && !first) {
+      const end = running(j) ? "" : j.finished || "?";
+      if (end && before !== end && !first) {
         changed = true;
         if (j.kind === "trash" && j.state === "done") notify(t("trash.moved"));
+        for (const r of j.renamed ?? []) moveFavorites(j.src, r.from, j.dst, r.to);
+        if (j.locked) askPassword(j);
       }
       // L'historique d'une visite précédente n'est pas réaffiché.
       if (before === undefined && (!first || running(j))) fresh.add(j.id);
-      ended.current.set(j.id, !running(j));
+      ended.current.set(j.id, end);
     }
     if (fresh.size) setSeen((s) => new Set([...s, ...fresh]));
     if (changed) refreshAll();
@@ -120,7 +125,7 @@ export function Transfers() {
   const title =
     halted ? t("activity.paused")
     : active.length + (sending.length ? 1 : 0) > 1 ? t("activity.several", { n: active.length + (sending.length ? 1 : 0) })
-    : active[0] ? shortTitle(active[0].kind, baseName(active[0].paths[0]!), active[0].paths.length)
+    : active[0] ? shortTitle(active[0].kind, nameOf(active[0]), active[0].name ? 1 : active[0].paths.length)
     : sending[0] ? shortTitle("upload", sending[0].name, 1)
     : trouble ? t("activity.attention")
     : [...uploads.map((u) => u.status), ...shownJobs.map((j) => j.state)].every((s) => s === "cancelled") ? t("activity.cancelled")
@@ -151,7 +156,7 @@ export function Transfers() {
   };
   const canPause = (sending.length > 0 && !uploadsPaused) || active.some((j) => pausable(j) && !j.paused);
   const canResume = (sending.length > 0 && uploadsPaused) || active.some((j) => j.paused);
-  const failedJobs = shownJobs.filter((j) => !running(j) && j.state !== "cancelled" && j.errors.length > 0);
+  const failedJobs = shownJobs.filter((j) => !running(j) && j.state !== "cancelled" && !j.locked && j.errors.length > 0);
   const retryAll = () => {
     retryFailed();
     failedJobs.forEach(retryJob);
@@ -216,9 +221,12 @@ const shortTitle = (kind: HistoryEntry["kind"], name: string, count: number) => 
 
 const placeName = (src: string, dir: string) => (dir === "/" ? sourceName(src) : `${sourceName(src)} · ${baseName(dir)}`);
 
+/** L'archive créée, sinon le premier élément. */
+const nameOf = (j: Job) => j.name || baseName(j.paths[0]!);
+
 function jobTitle(j: Job) {
   const title = j.kind === "trash" || j.kind === "delete" ? t(`activity.${j.kind}`) : t(`activity.${j.kind}`, { to: placeName(j.dst, j.dir) });
-  return j.paths.length === 1 ? pair(title, baseName(j.paths[0]!)) : title;
+  return j.paths.length === 1 || j.name ? pair(title, nameOf(j)) : title;
 }
 
 const RowButton = ({ label, icon: Icon, onClick }: { label: string; icon: typeof X; onClick: () => void }) => (
@@ -289,7 +297,8 @@ function JobRow({ job: j }: { job: Job }) {
             <RowButton label={t("activity.cancel")} icon={X} onClick={stop} />
           </>
         ) : (
-          j.state !== "cancelled" && j.errors.length > 0 && <RowButton label={t("pane.retry")} icon={RotateCw} onClick={() => retryJob(j)} />
+          j.locked ? <RowButton label={t("password.enter")} icon={KeyRound} onClick={() => askPassword(j)} />
+          : j.state !== "cancelled" && j.errors.length > 0 && <RowButton label={t("pane.retry")} icon={RotateCw} onClick={() => retryJob(j)} />
         )
       }
     >

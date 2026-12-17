@@ -45,27 +45,45 @@ type member struct {
 type visitor func(member) error
 
 // walkArchive parcourt l'archive dans l'ordre. real est un chemin déjà vérifié.
-func walkArchive(real, format string, visit visitor) error {
+func walkArchive(real, format, password string, visit visitor) error {
 	var err error
 	switch format = strings.ToLower(format); format {
 	case "zip":
-		err = walkZip(real, visit)
+		err = walkZip(real, password, visit)
 	case "rar":
-		err = walkRar(real, visit)
+		err = walkRar(real, password, visit)
 	case "7z":
-		err = walk7z(real, visit)
+		err = walk7z(real, password, visit)
 	default:
 		err = walkTar(real, format, visit)
 	}
 	if errors.Is(err, rardecode.ErrArchiveEncrypted) || errors.Is(err, rardecode.ErrArchivedFileEncrypted) {
 		return errEncrypted
 	}
+	if errors.Is(err, rardecode.ErrBadPassword) {
+		return errPassword
+	}
 	return err
+}
+
+// tried est la taille lue pour vérifier un mot de passe avant de créer quoi que ce soit.
+const tried = 32 << 20
+
+// unlocks dit si le mot de passe ouvre ce fichier. Certains formats ne s'en aperçoivent
+// qu'à la somme de contrôle, donc à la fin.
+func (m member) unlocks() bool {
+	in, err := m.open()
+	if err != nil {
+		return false
+	}
+	defer in.Close()
+	_, err = io.CopyN(io.Discard, in, tried)
+	return err == nil || err == io.EOF
 }
 
 // broken garde la cause dans le journal, et montre un message simple.
 func broken(err error) error {
-	if errors.Is(err, rardecode.ErrArchiveEncrypted) || errors.Is(err, context.Canceled) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+	if errors.Is(err, rardecode.ErrArchiveEncrypted) || errors.Is(err, rardecode.ErrBadPassword) || errors.Is(err, errEncrypted) || errors.Is(err, errPassword) || errors.Is(err, context.Canceled) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
 		return err
 	}
 	var seven *sevenzip.ReadError
@@ -76,7 +94,7 @@ func broken(err error) error {
 	return errArchive
 }
 
-func walkZip(real string, visit visitor) error {
+func walkZip(real, password string, visit visitor) error {
 	r, err := zip.OpenReader(real)
 	if err != nil {
 		return broken(err)
@@ -92,7 +110,8 @@ func walkZip(real string, visit visitor) error {
 		mode := f.Mode()
 		m := member{
 			name: name, dir: mode.IsDir() || strings.HasSuffix(name, "/"), encrypted: f.Flags&1 != 0, exec: mode&0o111 != 0,
-			size: int64(f.UncompressedSize64), modified: f.Modified, open: f.Open,
+			size: int64(f.UncompressedSize64), modified: f.Modified,
+			open: func() (io.ReadCloser, error) { return openZip(f, password) },
 		}
 		m.special = !m.dir && !mode.IsRegular()
 		if err := visit(m); err != nil {
@@ -102,8 +121,12 @@ func walkZip(real string, visit visitor) error {
 	return nil
 }
 
-func walkRar(real string, visit visitor) error {
-	r, err := rardecode.OpenReader(real, rardecode.MaxDictionarySize(maxDictionary))
+func walkRar(real, password string, visit visitor) error {
+	options := []rardecode.Option{rardecode.MaxDictionarySize(maxDictionary)}
+	if password != "" { // vide, il serait essayé quand même
+		options = append(options, rardecode.Password(password))
+	}
+	r, err := rardecode.OpenReader(real, options...)
 	if err != nil {
 		return broken(err)
 	}
@@ -131,30 +154,40 @@ func walkRar(real string, visit visitor) error {
 	}
 }
 
-func walk7z(real string, visit visitor) error {
-	r, err := sevenzip.OpenReader(real)
+func walk7z(real, password string, visit visitor) error {
+	r, err := sevenzip.OpenReaderWithPassword(real, password)
 	if err != nil {
+		if err := broken(err); err == errEncrypted && password != "" {
+			return errPassword
+		}
 		return broken(err)
 	}
 	defer r.Close()
 	// Le chiffrement ne se voit qu'à la lecture : on essaie un fichier avant d'annoncer la liste.
-	locked := false
 	for _, f := range r.File {
 		if f.UncompressedSize == 0 || f.FileInfo().IsDir() {
 			continue
+		}
+		if password != "" {
+			if !(member{open: f.Open}).unlocks() {
+				return errPassword
+			}
+			break
 		}
 		in, err := f.Open()
 		if err == nil {
 			_, err = in.Read(make([]byte, 1))
 			in.Close()
 		}
-		locked = err != nil && err != io.EOF && broken(err) == errEncrypted
+		if err != nil && err != io.EOF && broken(err) == errEncrypted {
+			return errEncrypted
+		}
 		break
 	}
 	for _, f := range r.File {
 		mode := f.Mode()
 		m := member{
-			name: strings.ReplaceAll(f.Name, `\`, "/"), dir: f.FileInfo().IsDir(), encrypted: locked, exec: mode&0o111 != 0,
+			name: strings.ReplaceAll(f.Name, `\`, "/"), dir: f.FileInfo().IsDir(), exec: mode&0o111 != 0,
 			size: int64(f.UncompressedSize), modified: f.Modified, open: f.Open,
 		}
 		m.special = !m.dir && !mode.IsRegular()

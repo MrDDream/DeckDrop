@@ -79,7 +79,21 @@ export async function starFavorite(f: Favorite, on: boolean) {
   client.setQueryData(["favorites"], list);
 }
 
+/**
+ * Fait suivre les favoris d'un élément déplacé ou renommé. Le Deck s'en charge pour les
+ * siens ; ceux de ce navigateur ne sont connus que d'ici.
+ */
+export function moveFavorites(src: string, from: string, dst: string, to: string) {
+  if (!inBrowser()) return void client.invalidateQueries({ queryKey: ["favorites"] });
+  const inside = (f: Favorite) => f.src === src && (f.path === from || f.path.startsWith(`${from}/`));
+  const all = favorites();
+  if (!all.some(inside)) return;
+  const list = all.map((f) => (inside(f) ? { ...f, src: dst, path: to + f.path.slice(from.length) } : f));
+  writeStorage("favoris", list);
+  client.setQueryData(["favorites"], list);
+}
+
 /** Après une modification : tout ce qui décrit le contenu des disques est à relire. */
 export function refreshAll() {
-  for (const key of ["files", "trash", "games", "system"]) void client.invalidateQueries({ queryKey: [key] });
+  for (const key of ["files", "trash", "games", "system", "usage"]) void client.invalidateQueries({ queryKey: [key] });
 }

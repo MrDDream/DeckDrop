@@ -98,8 +98,11 @@ export default function Editor({ file, close }: { file: OpenFile; close: () => v
       setSaving(false);
     }
   };
-  const latestSave = useRef(save);
-  latestSave.current = save;
+  const ongoing = useRef<Promise<void>>(undefined);
+  /** Enregistre, sauf si c'est déjà en cours : on attend alors le même enregistrement. */
+  const saveOnce = () => (ongoing.current ??= save().finally(() => (ongoing.current = undefined)));
+  const latestSave = useRef(saveOnce);
+  latestSave.current = saveOnce;
 
   const load = async () => {
     setProblem(undefined);
@@ -181,7 +184,9 @@ export default function Editor({ file, close }: { file: OpenFile; close: () => v
 
   // Compare le texte lui-même : l'affichage peut être en retard sur la dernière frappe.
   const unsaved = () => !!file.state && !file.saved!.eq(file.state.doc);
-  const leave = () => {
+  const leave = async () => {
+    // Enregistrement demandé à l'instant : rien à abandonner. Un Deck muet ne bloque pas la sortie.
+    if (ongoing.current) await Promise.race([ongoing.current, new Promise((done) => setTimeout(done, 3000))]);
     if (!unsaved()) return close();
     openDialog((done) => <Confirm title={t("edit.leaveTitle")} text={t("edit.leaveText", { name: file.name })} action={t("edit.discard")} close={done} run={close} />);
   };
@@ -191,7 +196,7 @@ export default function Editor({ file, close }: { file: OpenFile; close: () => v
       aria-label={file.name}
       onCancel={(e) => {
         e.preventDefault();
-        if (e.target === e.currentTarget) leave();
+        if (e.target === e.currentTarget) void leave();
       }}
       onKeyDown={(e) => {
         // L'éditeur a déjà traité le raccourci quand le curseur est dans le texte.
@@ -202,7 +207,7 @@ export default function Editor({ file, close }: { file: OpenFile; close: () => v
         // La recherche ouverte se ferme d'abord, sans toucher au fichier.
         if (e.key === "Escape" && !e.defaultPrevented) {
           e.preventDefault();
-          leave();
+          void leave();
         }
         e.stopPropagation();
       }}
@@ -210,7 +215,7 @@ export default function Editor({ file, close }: { file: OpenFile; close: () => v
         // Chrome peut fermer sans demander (geste Retour) : la saisie ne doit pas disparaître.
         if (!dialog.current || dialog.current.open) return;
         if (unsaved()) dialog.current.showModal();
-        leave();
+        void leave();
       }}
       className="h-dvh max-h-none w-screen max-w-none overflow-hidden border-line bg-panel p-0 shadow-2xl sm:h-[calc(100dvh-48px)] sm:w-[min(1100px,calc(100vw-48px))] sm:rounded-card sm:border"
     >
@@ -227,13 +232,13 @@ export default function Editor({ file, close }: { file: OpenFile; close: () => v
             <>
               <IconButton label={t("edit.search")} icon={Search} onClick={() => view.current && openSearchPanel(view.current)} />
               {/* Garder le curseur dans le texte, pour continuer à écrire après l'enregistrement. */}
-              <Button tone="accent" aria-label={t("edit.save")} disabled={!dirty || saving} onMouseDown={(e) => e.preventDefault()} onClick={() => void save()} className="flex items-center gap-2">
+              <Button tone="accent" aria-label={t("edit.save")} disabled={!dirty || saving} onMouseDown={(e) => e.preventDefault()} onClick={() => void saveOnce()} className="flex items-center gap-2">
                 {saving ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}
                 <span className="max-sm:hidden">{t("edit.save")}</span>
               </Button>
             </>
           )}
-          <IconButton label={t("nav.close")} icon={X} onClick={leave} />
+          <IconButton label={t("nav.close")} icon={X} onClick={() => void leave()} />
         </header>
         {problem ? (
           <Message icon={TriangleAlert} title={errorText(problem)}>

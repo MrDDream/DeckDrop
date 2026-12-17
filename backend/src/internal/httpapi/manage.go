@@ -171,7 +171,14 @@ func (a *API) newFile(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) rename(w http.ResponseWriter, r *http.Request) {
 	a.change(w, r, func(f vfs.FS, c change) error {
-		return f.Rename(r.Context(), c.Path, path.Join(path.Dir(c.Path), c.Name))
+		to := path.Join(path.Dir(c.Path), c.Name)
+		if err := f.Rename(r.Context(), c.Path, to); err != nil {
+			return err
+		}
+		if err := a.renamed(c.Source, c.Path, c.Source, to); err != nil {
+			log.Print(err)
+		}
+		return nil
 	})
 }
 
@@ -214,7 +221,11 @@ func (a *API) jobAction(w http.ResponseWriter, r *http.Request) {
 	case "resume":
 		err = a.Jobs.Pause(id, false)
 	case "retry":
-		err = a.Jobs.Retry(id)
+		var body struct{ Password jobs.Secret }
+		if r.ContentLength != 0 && !read(w, r, &body) {
+			return
+		}
+		err = a.Jobs.Retry(id, body.Password)
 	}
 	if err != nil {
 		failWith(w, err)
@@ -225,13 +236,9 @@ func (a *API) jobAction(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) trashList(w http.ResponseWriter, _ *http.Request) { reply(w, a.Trash.List()) }
 
-func (a *API) trashEach(w http.ResponseWriter, r *http.Request, do func(id string) error) {
-	var body struct{ IDs []string }
-	if !readMax(w, r, &body, 8<<20) {
-		return
-	}
+func (a *API) trashEach(w http.ResponseWriter, ids []string, do func(id string) error) {
 	var first error
-	for _, id := range body.IDs {
+	for _, id := range ids {
 		if err := do(id); err != nil && first == nil {
 			first = err
 		}
@@ -245,10 +252,43 @@ func (a *API) trashEach(w http.ResponseWriter, r *http.Request, do func(id strin
 	reply(w, map[string]bool{"ok": true})
 }
 
+// trashRestore ne restaure rien si une place est prise, tant que la page n'a pas dit quoi
+// faire : garder les deux, ou laisser ceux-là dans la corbeille.
 func (a *API) trashRestore(w http.ResponseWriter, r *http.Request) {
-	a.trashEach(w, r, a.Trash.Restore)
+	var body struct {
+		IDs      []string
+		Conflict string
+	}
+	if !readMax(w, r, &body, 8<<20) {
+		return
+	}
+	if names := a.Trash.Taken(body.IDs); body.Conflict == "" && len(names) > 0 {
+		failWith(w, &jobs.ConflictError{Names: names})
+		return
+	}
+	a.trashEach(w, body.IDs, func(id string) error {
+		err := a.Trash.Restore(id, body.Conflict == "rename")
+		if body.Conflict == "skip" && errors.Is(err, fs.ErrExist) {
+			return nil
+		}
+		return err
+	})
 }
-func (a *API) trashPurge(w http.ResponseWriter, r *http.Request) { a.trashEach(w, r, a.Trash.Purge) }
+
+func (a *API) trashPurge(w http.ResponseWriter, r *http.Request) {
+	var body struct{ IDs []string }
+	if !readMax(w, r, &body, 8<<20) {
+		return
+	}
+	a.trashEach(w, body.IDs, a.Trash.Purge)
+}
+
+// Moved fait suivre les favoris d'un élément déplacé par un travail.
+func (a *API) Moved(source, from, target, to string) {
+	if err := a.renamed(source, from, target, to); err != nil {
+		log.Print(err)
+	}
+}
 
 func (a *API) favoriteList(w http.ResponseWriter, _ *http.Request) { reply(w, a.Favorites.List()) }
 

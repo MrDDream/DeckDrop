@@ -20,6 +20,7 @@ import (
 
 	"deckdrop/internal/auth"
 	"deckdrop/internal/config"
+	"deckdrop/internal/diag"
 	"deckdrop/internal/favorites"
 	"deckdrop/internal/files"
 	"deckdrop/internal/games"
@@ -28,13 +29,18 @@ import (
 	"deckdrop/internal/jobs"
 	"deckdrop/internal/prefs"
 	"deckdrop/internal/remote"
+	"deckdrop/internal/script"
+	"deckdrop/internal/steam"
 	"deckdrop/internal/system"
 	"deckdrop/internal/trash"
 	"deckdrop/internal/upload"
+	"deckdrop/internal/usage"
 )
 
 type env struct {
 	t        *testing.T
+	api      *API
+	store    *config.Store
 	auth     *auth.Auth
 	h        http.Handler
 	home     string
@@ -44,6 +50,9 @@ type env struct {
 
 // inBrowser simule l'option « garder dans le navigateur » du plugin.
 var inBrowser atomic.Bool
+
+// steamClient joue le rôle du panneau du plugin.
+var steamClient func(api *API, question map[string]any)
 
 func setup(t *testing.T) *env {
 	home := t.TempDir()
@@ -83,8 +92,19 @@ func setup(t *testing.T) *env {
 	}
 	api.Games, api.Trash = games.New(f), trash.New(f)
 	api.System = system.New(f, api.Games)
-	api.Jobs = jobs.New(jobs.Options{Open: api.OpenAny, Trash: api.Trash.Put, Dir: filepath.Join(settings, "transferts"), Forget: api.ForgetJob, Awake: func() func() { return func() {} }})
-	return &env{t: t, auth: a, h: api.Handler(), home: f.Home, settings: settings}
+	days := 0
+	api.TrashAge, api.SetTrashAge = func() int { return days }, func(n int) error { days = n; return nil }
+	api.ScriptsOn = func() bool { return store.Get().Scripts }
+	api.Scripts = script.New(f.Home, func() func() { return func() {} })
+	api.Steam = steam.New(func(_ string, data any) {
+		if steamClient != nil {
+			go steamClient(api, data.(map[string]any))
+		}
+	})
+	t.Cleanup(func() { api.Scripts.StopAll(); steamClient = nil })
+	api.Usage, api.Log = usage.New(f, api.Games), &diag.Log{}
+	api.Jobs = jobs.New(jobs.Options{Moved: api.Moved, Open: api.OpenAny, Trash: api.Trash.Put, Dir: filepath.Join(settings, "transferts"), Forget: api.ForgetJob, Awake: func() func() { return func() {} }})
+	return &env{t: t, api: api, store: store, auth: a, h: api.Handler(), home: f.Home, settings: settings}
 }
 
 func (e *env) do(method, target string, body []byte, edit func(*http.Request)) *httptest.ResponseRecorder {
@@ -116,7 +136,7 @@ func (e *env) login() {
 
 func TestSessionObligatoire(t *testing.T) {
 	e := setup(t)
-	for _, c := range [][2]string{{"GET", "/api/places"}, {"GET", "/api/files?path=/"}, {"POST", "/api/uploads"}, {"PATCH", "/api/uploads/x"}, {"DELETE", "/api/uploads/x"}, {"GET", "/api/inconnu"}, {"GET", "/api/download?path=/etc/passwd"}, {"GET", "/api/games/x/cover"}, {"GET", "/api/remotes"}, {"POST", "/api/jobs"}, {"GET", "/api/system"}, {"GET", "/api/content?path=/etc/hostname"}, {"PUT", "/api/content?path=/etc/hostname"}} {
+	for _, c := range [][2]string{{"GET", "/api/places"}, {"GET", "/api/files?path=/"}, {"POST", "/api/uploads"}, {"PATCH", "/api/uploads/x"}, {"DELETE", "/api/uploads/x"}, {"GET", "/api/inconnu"}, {"GET", "/api/download?path=/etc/passwd"}, {"GET", "/api/games/x/cover"}, {"GET", "/api/games/x/options"}, {"PUT", "/api/games/x/options"}, {"GET", "/api/remotes"}, {"POST", "/api/jobs"}, {"GET", "/api/system"}, {"GET", "/api/content?path=/etc/hostname"}, {"PUT", "/api/content?path=/etc/hostname"}, {"GET", "/api/search?src=deck&path=/&q=a"}, {"GET", "/api/usage?path=/"}, {"GET", "/api/report"}, {"PUT", "/api/trash/auto"}, {"POST", "/api/mode"}, {"POST", "/api/scripts"}, {"GET", "/api/scripts/x"}, {"POST", "/api/scripts/x/input"}, {"GET", "/api/steam?path=/x.exe"}, {"POST", "/api/steam"}} {
 		if w := e.do(c[0], c[1], nil, nil); w.Code != 401 {
 			t.Errorf("%v : %d", c, w.Code)
 		}

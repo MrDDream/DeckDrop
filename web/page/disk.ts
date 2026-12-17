@@ -9,6 +9,7 @@ export type Node = {
   dir: boolean;
   size: number;
   modified: number;
+  mode?: number;
   /** Contenu réel, ou l'adresse d'un fichier publié avec la démo. */
   data?: Blob | string;
   /** Ce que montre l'aperçu d'un fichier trop gros pour être inclus. */
@@ -27,6 +28,10 @@ export const say = (fr: string, en: string) => (language() === "fr" ? fr : en);
 export const parent = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
 export const base = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 export const join = (dir: string, name: string) => (name ? `${dir === "/" ? "" : dir}/${name}` : dir);
+
+/** Droits d'un élément, écrits comme « ls ». */
+export const modeOf = (n: Node) => n.mode ?? (n.dir ? 0o755 : 0o644);
+const rights = (n: Node) => (n.dir ? "d" : "-") + [...modeOf(n).toString(2).padStart(9, "0")].map((on, i) => (on === "1" ? "rwx"[i % 3] : "-")).join("");
 
 export class Disk {
   readonly nodes = new Map<string, Node>([["/", { dir: true, size: 0, modified: Date.now() }]]);
@@ -53,7 +58,7 @@ export class Disk {
   list(dir: string): Entry[] {
     this.folder(dir);
     return [...this.nodes].filter(([p]) => p !== "/" && parent(p) === dir).map(([path, n]) => ({
-      name: base(path), path, dir: n.dir, size: n.size, modified: new Date(n.modified).toISOString(), mode: n.dir ? "drwxr-xr-x" : "-rw-r--r--",
+      name: base(path), path, dir: n.dir, size: n.size, modified: new Date(n.modified).toISOString(), mode: rights(n),
     }));
   }
   remove(path: string): [string, Node][] {
@@ -127,6 +132,11 @@ add(deck, `${downloads}/${say("mélodie", "melody")}.wav`, blob(melody()));
 add(deck, `${downloads}/mods.zip`, { size: 18 * MB, inside: { [say("lisez-moi.txt", "readme.txt")]: "DeckDrop\n", "textures/hd.pak": 17 * MB, "textures/config.ini": "[textures]\nquality=high\n" } });
 add(deck, `${downloads}/${say("fond-ecran", "wallpaper")}.png`, blob(landscape(210, 960, 600)));
 add(deck, `${downloads}/${emulators}/configuration.ini`, "[video]\nresolution=1280x800\nfullscreen=true\n\n[audio]\nvolume=80\n");
+add(deck, `${downloads}/${say("nettoyer-cache", "clean-cache")}.sh`, say(
+  "#!/bin/bash\n# Script de démonstration : rien n'est vraiment exécuté.\necho \"Recherche des caches…\"\nsudo rm -rf /var/cache/demo\necho \"Terminé.\"\n",
+  "#!/bin/bash\n# Demo script: nothing is really run.\necho \"Looking for caches…\"\nsudo rm -rf /var/cache/demo\necho \"Done.\"\n",
+));
+add(deck, `${downloads}/${say("Puits sans fond", "Bottomless Well")}/${say("Puits sans fond", "Bottomless Well")}.exe`, 64 * MB);
 add(deck, `${HOME}/Desktop/${say("Retour au mode Jeu", "Return to Gaming Mode")}.desktop`, "[Desktop Entry]\nType=Application\n");
 add(deck, `${HOME}/Documents/${say("liste de jeux", "game list")}.md`, say("# À finir\n\n- Les Brumes d'Orval\n- Station Polaire 7\n", "# To finish\n\n- Mists of Orval\n- Polar Station 7\n"));
 [280, 20, 95, 170, 330, 45].forEach((hue, i) => add(deck, `${HOME}/Pictures/Captures/capture-0${i + 1}.png`, blob(landscape(hue, 640, 400))));
@@ -164,7 +174,17 @@ const library = titles.map(([id, name, size, hue, card, outside]) => {
   return { id: String(id), name, size: size * GB, outside: !!outside, install, prefix };
 });
 
+// Reste d'un jeu désinstallé, pour l'analyse du stockage.
+add(deck, `${STEAM}/compatdata/9300010/pfx/drive_c/users/steamuser/Documents/${say("vieille partie", "old game")}.sav`, 1.3 * GB);
+
 export const picture = (id: string, which: string) => pictures.get(`${id}/${which}`);
+
+/** Jeu ajouté depuis un fichier, comme le ferait Steam. */
+export const launches = (path: string) => library.find((g) => g.outside && path.startsWith(`${g.install}/`));
+export function addGame(name: string, path: string) {
+  const id = `${9400000 + library.length}`;
+  library.push({ id, name, size: deck.weigh(parent(path)).bytes, outside: true, install: parent(path), prefix: `${STEAM}/compatdata/${id}` });
+}
 
 export function games(): Game[] {
   return library.filter((g) => deck.nodes.has(g.install)).map((g) => ({

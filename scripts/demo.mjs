@@ -4,6 +4,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { BlockList, isIP } from "node:net";
+import { networkInterfaces } from "node:os";
 import { basename, dirname, extname, join, normalize } from "node:path";
 import { createInterface } from "node:readline";
 import { crc32, deflateSync } from "node:zlib";
@@ -127,16 +128,31 @@ games.forEach(([id, name, size, hue], i) => {
 
 // Jeux non Steam : leur taille n'est annoncée nulle part, DeckDrop la mesure.
 const outside = [[say("Rivages", "Shorelines"), 5.2], [say("Le Phare", "The Lighthouse"), 0.8]];
+const shortcuts = outside.map(([name]) => ({ name, exe: `"${home}/Games/${name}/${name}.exe"` }));
 const text = (key, value) => `\x01${key}\0${value}\0`;
-gameFiles[`${steam}/../userdata/77/config/shortcuts.vdf`.replace("/steamapps/..", "")] = Buffer.concat([
+const shortcutsFile = join(dirname(steam), "userdata/77/config/shortcuts.vdf");
+const shortcutsData = () => Buffer.concat([
   Buffer.from("\0shortcuts\0"),
-  ...outside.flatMap(([name], i) => [Buffer.from(`\0${i}\0\x02appid\0`), Buffer.from([i + 1, 2, 3, 200]), Buffer.from(`${text("AppName", name)}${text("Exe", `"${home}/Games/${name}/${name}.exe"`)}\x08`)]),
+  ...shortcuts.flatMap(({ name, exe }, i) => [Buffer.from(`\0${i}\0\x02appid\0`), Buffer.from([i + 1, 2, 3, 200]), Buffer.from(`${text("AppName", name)}${text("Exe", exe)}\x08`)]),
   Buffer.from("\x08\x08"),
 ]);
+gameFiles[shortcutsFile] = shortcutsData();
 for (const [name, size] of outside) {
   gameFiles[`${home}/Games/${name}/${name}.exe`] = 40 * MB;
   gameFiles[`${home}/Games/${name}/data.pak`] = size * 1024 * MB;
 }
+
+// Script d'essai : une question, une progression, puis un mot de passe. Aucun vrai sudo ici.
+const script = `#!/bin/bash
+read -p "${say("Ton prénom : ", "Your name: ")}" name
+echo "${say("Bonjour", "Hello")} $name"
+for n in 20 40 60 80 100; do printf "\\r${say("Nettoyage :", "Cleaning:")} $n %%"; sleep 0.6; done
+echo
+read -s -p "${say("[sudo] Mot de passe de deck : ", "[sudo] password for deck: ")}" secret
+echo
+echo "${say("Simulation : tape ce que tu veux, rien n'est vérifié.", "Simulation: type anything, nothing is checked.")}"
+echo "${say("Terminé.", "Done.")}"
+`;
 
 // Les gros fichiers sont creux : ils n'occupent pas de mémoire.
 const fakeFiles = {
@@ -146,6 +162,8 @@ const fakeFiles = {
   [`${home}/Downloads/mods.zip`]: zip({ [say("lisez-moi.txt", "readme.txt")]: "DeckDrop\n", "textures/été.ini": "[textures]\nqualite=haute\n" }),
   [`${downloads}/${say("fond-ecran", "wallpaper")}.png`]: cover(210, 320, 200),
   [`${home}/Downloads/notes.txt`]: say("Bienvenue dans la démo de DeckDrop !\n", "Welcome to the DeckDrop demo!\n"),
+  [`${downloads}/${say("nettoyer-cache", "clean-cache")}.sh`]: script,
+  [`${downloads}/${say("Puits sans fond/Puits sans fond", "Bottomless Well/Bottomless Well")}.exe`]: 60 * MB,
   [`${downloads}/${emulators}/configuration.ini`]: "[video]\nresolution=1280x800\n",
   [`${home}/Desktop/${say("Retour au mode Jeu", "Return to Gaming Mode")}.desktop`]: "[Desktop Entry]\n",
   [`${home}/Documents/guide.pdf`]: 7 * MB,
@@ -188,7 +206,8 @@ const streams = new Set();
 let nextId = 1;
 createInterface({ input: server.stdout }).on("line", (line) => {
   const m = JSON.parse(line);
-  if (m.event) for (const s of streams) s.write(`event: ${m.event}\ndata: ${JSON.stringify(m.data)}\n\n`);
+  if (m.event === "steam") playSteam(m.data);
+  else if (m.event) for (const s of streams) s.write(`event: ${m.event}\ndata: ${JSON.stringify(m.data)}\n\n`);
   else {
     pending.get(m.id)?.(m);
     pending.delete(m.id);
@@ -201,6 +220,20 @@ const ask = (method, params = {}) =>
     pending.set(id, resolve);
     server.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
   });
+
+// Joue le rôle du client Steam, même sans panneau ouvert.
+const launchOptions = new Map([[9100010, "mangohud %command%"]]);
+function playSteam({ id, action, data }) {
+  if (action === "tools") return ask("steam_result", { id, result: [["proton_experimental", "Proton Experimental"], ["proton_10", "Proton 10.0"]].map(([id, name]) => ({ id, name })) });
+  if (action === "options") return ask("steam_result", { id, result: { options: launchOptions.get(data.app) ?? "" } });
+  if (action === "set_options") {
+    launchOptions.set(data.app, data.options);
+    return ask("steam_result", { id, result: true });
+  }
+  shortcuts.push({ name: data.name, exe: `"${data.exe}"` });
+  writeFileSync(shortcutsFile, shortcutsData());
+  ask("steam_result", { id, result: { app: 3_000_000_000 + shortcuts.length } });
+}
 
 // Connecte le serveur SFTP d'essai, s'il tourne, puis active le code d'accès.
 async function prepare() {
@@ -227,6 +260,9 @@ const local = new BlockList();
 for (const [net, bits] of [["10.0.0.0", 8], ["172.16.0.0", 12], ["192.168.0.0", 16], ["127.0.0.0", 8], ["100.64.0.0", 10]]) {
   local.addSubnet(net, bits);
 }
+// Autoriser les scripts depuis ce PC et l'adresse POSTE seulement : ce panneau simulé n'a pas de mot de passe.
+const allowed = [process.env.POSTE, ...Object.values(networkInterfaces()).flat().map((x) => x.address)];
+const fromHere = (ip = "") => allowed.includes(ip.replace(/^::ffff:/, ""));
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css" };
 
 const panel = createServer(async (req, res) => {
@@ -248,6 +284,9 @@ const panel = createServer(async (req, res) => {
       call = JSON.parse(body);
     } catch {
       return res.writeHead(400).end();
+    }
+    if (call.method === "set_scripts" && call.params?.scripts && !fromHere(req.socket.remoteAddress)) {
+      return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "Démo : autorise les scripts depuis le PC qui la fait tourner, ou relance avec make demo POSTE=<adresse>." }));
     }
     const id = nextId++;
     pending.set(id, (m) => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(m)));

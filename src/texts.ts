@@ -63,6 +63,22 @@ const fr = {
   update: "Mise à jour disponible",
   updateNow: "Mettre à jour",
   updateOld: "Mets d'abord Decky Loader à jour",
+  scripts: "Exécuter des scripts",
+  scriptsOn: "La page web peut lancer les scripts du Deck",
+  scriptsOff: "La page web ne peut lancer aucun script",
+  scriptsLocked: "Active d'abord le mot de passe de DeckDrop",
+  scriptsTitle: "Autoriser les scripts\u00a0?",
+  scriptsText:
+    "Toute personne connectée à DeckDrop pourra lancer un script sur ce Deck, donc lire, modifier ou supprimer tous tes fichiers. Garde ton mot de passe pour toi.",
+  allow: "Autoriser",
+  steamAdded: "Ajouté à Steam",
+  kinds: { copy: "Copie", move: "Déplacement", extract: "Extraction", compress: "Compression", trash: "Mise à la corbeille", delete: "Suppression" },
+  pause: "Pause",
+  resume: "Reprendre",
+  paused: "En pause",
+  waiting: "En attente du serveur",
+  queued: "En file d'attente",
+  preparing: "Préparation…",
 };
 
 const en: typeof fr = {
@@ -127,6 +143,22 @@ const en: typeof fr = {
   update: "Update available",
   updateNow: "Update",
   updateOld: "Update Decky Loader first",
+  scripts: "Run scripts",
+  scriptsOn: "The web page can run scripts on the Deck",
+  scriptsOff: "The web page cannot run any script",
+  scriptsLocked: "Turn on the DeckDrop password first",
+  scriptsTitle: "Allow scripts?",
+  scriptsText:
+    "Anyone connected to DeckDrop will be able to run a script on this Deck, and so read, change or delete all your files. Keep your password to yourself.",
+  allow: "Allow",
+  steamAdded: "Added to Steam",
+  kinds: { copy: "Copying", move: "Moving", extract: "Extracting", compress: "Compressing", trash: "Moving to trash", delete: "Deleting" },
+  pause: "Pause",
+  resume: "Resume",
+  paused: "Paused",
+  waiting: "Waiting for the server",
+  queued: "Queued",
+  preparing: "Preparing…",
 };
 
 export type Lang = "auto" | "fr" | "en";
@@ -158,7 +190,17 @@ const answers: [RegExp, string][] = [
   [/^le Deck n'est connecté à aucun réseau local/, "the Deck is not connected to any local network"],
   [/^le mot de passe doit contenir.*/, "the password must be at least 6 characters long"],
   [/^le serveur s'est arrêté|^Le serveur DeckDrop s'est arrêté/, "the DeckDrop server stopped"],
+  [/^active d'abord le mot de passe.*/, "turn on the DeckDrop password first"],
+  [/^demande invalide/, "invalid request"],
   [/^Le serveur DeckDrop ne démarre pas.*/, "the DeckDrop server does not start, see the plugin log"],
 ];
 
 export const answer = (message: string) => (french() ? message : answers.reduce((m, [from, to]) => m.replace(from, to), message));
+
+/** Taille lisible : 1,5 Go ou 1.5 GB. */
+export function amount(bytes: number): string {
+  const units = french() ? ["o", "Ko", "Mo", "Go", "To"] : ["B", "KB", "MB", "GB", "TB"];
+  const rank = Math.min(units.length - 1, bytes > 0 ? Math.floor(Math.log(bytes) / Math.log(1024)) : 0);
+  const value = bytes / 1024 ** rank;
+  return `${value.toLocaleString(french() ? "fr" : "en", { maximumFractionDigits: rank && value < 10 ? 1 : 0 })} ${units[rank]}`;
+}

@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -24,9 +26,15 @@ var ErrUnavailable = errors.New("pas de corbeille sur ce volume")
 
 const stamp = "2006-01-02T15:04:05"
 
-type Trash struct{ files *files.Files }
+type Trash struct {
+	files *files.Files
 
-func New(f *files.Files) *Trash { return &Trash{f} }
+	mu        sync.Mutex
+	sizes     map[string]int64 // taille des dossiers, par emplacement dans la corbeille
+	measuring bool
+}
+
+func New(f *files.Files) *Trash { return &Trash{files: f, sizes: map[string]int64{}} }
 
 type Item struct {
 	ID      string    `json:"id"`
@@ -35,6 +43,8 @@ type Item struct {
 	Deleted time.Time `json:"deleted"`
 	Dir     bool      `json:"dir"`
 	Size    int64     `json:"size"`
+	// La taille d'un dossier arrive après un premier calcul.
+	Measuring bool `json:"measuring,omitempty"`
 
 	root, key string
 }
@@ -138,8 +148,50 @@ func (t *Trash) roots() map[string]string {
 	return out
 }
 
-// List énumère les éléments, les plus récents d'abord.
+// List énumère les éléments, les plus récents d'abord. Les dossiers pas encore pesés le
+// sont en arrière-plan.
 func (t *Trash) List() []Item {
+	out := t.items()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	known := map[string]int64{}
+	var todo []string
+	for i := range out {
+		if !out[i].Dir {
+			continue
+		}
+		place := out[i].place()
+		size, ok := t.sizes[place]
+		if out[i].Size, out[i].Measuring = size, !ok; ok {
+			known[place] = size
+		} else {
+			todo = append(todo, place)
+		}
+	}
+	t.sizes = known // oublie ce qui a quitté la corbeille
+	if len(todo) > 0 && !t.measuring {
+		t.measuring = true
+		go t.measure(todo)
+	}
+	return out
+}
+
+func (t *Trash) measure(places []string) {
+	for _, p := range places {
+		size := files.Weigh(p)
+		t.mu.Lock()
+		t.sizes[p] = size
+		t.mu.Unlock()
+	}
+	t.mu.Lock()
+	t.measuring = false
+	t.mu.Unlock()
+}
+
+// place est l'endroit où l'élément attend dans la corbeille.
+func (i Item) place() string { return filepath.Join(i.root, "files", i.key) }
+
+func (t *Trash) items() []Item {
 	out := []Item{}
 	for root, top := range t.roots() {
 		notes, _ := os.ReadDir(filepath.Join(root, "info"))
@@ -186,7 +238,7 @@ func parse(raw string) (from string, deleted time.Time) {
 }
 
 func (t *Trash) find(id string) (Item, error) {
-	for _, i := range t.List() {
+	for _, i := range t.items() {
 		if i.ID == id {
 			return i, nil
 		}
@@ -194,23 +246,58 @@ func (t *Trash) find(id string) (Item, error) {
 	return Item{}, fs.ErrNotExist
 }
 
-// Restore remet un élément à sa place, sans jamais écraser.
-func (t *Trash) Restore(id string) error {
+// Taken renvoie les noms de ceux dont la place d'origine est prise.
+func (t *Trash) Taken(ids []string) []string {
+	names := []string{}
+	for _, i := range t.items() {
+		if !slices.Contains(ids, i.ID) {
+			continue
+		}
+		if _, err := os.Lstat(i.From); err == nil {
+			names = append(names, i.Name)
+		}
+	}
+	return names
+}
+
+// Restore remet un élément à sa place, sans jamais écraser. both lui donne un autre nom si
+// la place est prise.
+func (t *Trash) Restore(id string, both bool) error {
 	item, err := t.find(id)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(item.From), 0o755); err != nil {
+	dir := filepath.Dir(item.From)
+	// Contrôle avant de recréer le dossier d'origine : le premier dossier qui existe encore
+	// dit si l'emplacement est permis.
+	for next := item.From; ; next = filepath.Dir(next) {
+		if _, err := os.Stat(filepath.Dir(next)); errors.Is(err, fs.ErrNotExist) && filepath.Dir(next) != "/" {
+			continue
+		}
+		if _, err := t.files.Locate(next); err != nil {
+			return err
+		}
+		break
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	target, err := t.files.Locate(item.From)
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(target); err == nil {
-		return fs.ErrExist
+	for i := 1; ; i++ {
+		if _, err := os.Lstat(target); errors.Is(err, fs.ErrNotExist) {
+			break
+		} else if err != nil {
+			return err
+		}
+		if !both || i == 1000 {
+			return fs.ErrExist
+		}
+		target = filepath.Join(filepath.Dir(target), vfs.Numbered(filepath.Base(item.From), i, item.Dir))
 	}
-	if err := os.Rename(filepath.Join(item.root, "files", item.key), target); err != nil {
+	if err := os.Rename(item.place(), target); err != nil {
 		return err
 	}
 	return os.Remove(filepath.Join(item.root, "info", item.key+".trashinfo"))
@@ -222,10 +309,25 @@ func (t *Trash) Purge(id string) error {
 	if err != nil {
 		return err
 	}
-	if err := removeAll(filepath.Join(item.root, "files", item.key)); err != nil {
+	if err := removeAll(item.place()); err != nil {
 		return err
 	}
 	return os.Remove(filepath.Join(item.root, "info", item.key+".trashinfo"))
+}
+
+// Expire supprime ce qui est dans la corbeille depuis plus longtemps que age.
+func (t *Trash) Expire(age time.Duration) (count int) {
+	for _, i := range t.items() {
+		if i.Deleted.IsZero() || time.Since(i.Deleted) < age {
+			continue // sans date, on ne sait pas : il reste
+		}
+		if err := t.Purge(i.ID); err != nil {
+			log.Printf("corbeille : %v", err)
+			continue
+		}
+		count++
+	}
+	return count
 }
 
 // removeAll vient aussi à bout des dossiers en lecture seule, fréquents avec Proton.

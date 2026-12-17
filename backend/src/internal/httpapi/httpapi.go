@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"deckdrop/internal/auth"
+	"deckdrop/internal/diag"
 	"deckdrop/internal/favorites"
 	"deckdrop/internal/files"
 	"deckdrop/internal/games"
@@ -29,9 +30,12 @@ import (
 	"deckdrop/internal/netinfo"
 	"deckdrop/internal/prefs"
 	"deckdrop/internal/remote"
+	"deckdrop/internal/script"
+	"deckdrop/internal/steam"
 	"deckdrop/internal/system"
 	"deckdrop/internal/trash"
 	"deckdrop/internal/upload"
+	"deckdrop/internal/usage"
 	"deckdrop/internal/vfs"
 )
 
@@ -62,6 +66,15 @@ type API struct {
 	InBrowser func() bool
 	// Uploaded est appelé à chaque fichier reçu.
 	Uploaded func(path string, size int64)
+	Usage    *usage.Analyzer
+	// TrashAge est le délai, en jours, après lequel la corbeille se vide seule.
+	TrashAge    func() int
+	SetTrashAge func(days int) error
+	Log         *diag.Log
+	Scripts     *script.Runner
+	// ScriptsOn est l'option du plugin ; voir ScriptsAllowed pour le droit réel.
+	ScriptsOn func() bool
+	Steam     *steam.Client
 
 	chunks   chan struct{} // borne la mémoire utilisée par les morceaux
 	relays   relays
@@ -85,6 +98,14 @@ func (a *API) Handler() http.Handler {
 	private.HandleFunc("POST /api/folders", a.mkdir)
 	private.HandleFunc("POST /api/newfile", a.newFile)
 	private.HandleFunc("POST /api/rename", a.rename)
+	private.HandleFunc("POST /api/mode", a.mode)
+	private.HandleFunc("GET /api/scripts", a.scripts(a.scriptList))
+	private.HandleFunc("POST /api/scripts", a.scripts(a.scriptStart))
+	private.HandleFunc("GET /api/scripts/{id}", a.scripts(a.scriptRead))
+	private.HandleFunc("POST /api/scripts/{id}/input", a.scripts(a.scriptInput))
+	private.HandleFunc("POST /api/scripts/{id}/stop", a.scripts(a.scriptStop))
+	private.HandleFunc("GET /api/steam", a.steamLook)
+	private.HandleFunc("POST /api/steam", a.steamAdd)
 	private.HandleFunc("GET /api/jobs", a.jobList)
 	private.HandleFunc("POST /api/jobs", a.jobStart)
 	private.HandleFunc("DELETE /api/jobs/{id}", a.jobCancel)
@@ -92,6 +113,11 @@ func (a *API) Handler() http.Handler {
 	private.HandleFunc("GET /api/trash", a.trashList)
 	private.HandleFunc("POST /api/trash/restore", a.trashRestore)
 	private.HandleFunc("POST /api/trash/purge", a.trashPurge)
+	private.HandleFunc("GET /api/trash/auto", a.trashAutoGet)
+	private.HandleFunc("PUT /api/trash/auto", a.trashAutoSet)
+	private.HandleFunc("GET /api/search", a.search)
+	private.HandleFunc("GET /api/usage", a.usage)
+	private.HandleFunc("GET /api/report", a.report)
 	private.HandleFunc("GET /api/favorites", a.favoriteList)
 	private.HandleFunc("POST /api/favorites", a.favoriteSet)
 	private.HandleFunc("GET /api/preferences", a.prefsGet)
@@ -104,6 +130,8 @@ func (a *API) Handler() http.Handler {
 	private.HandleFunc("POST /api/remotes", a.remoteSave)
 	private.HandleFunc("DELETE /api/remotes/{id}", a.remoteDelete)
 	private.HandleFunc("GET /api/games", a.gameList)
+	private.HandleFunc("GET /api/games/{id}/options", a.gameOptions)
+	private.HandleFunc("PUT /api/games/{id}/options", a.setGameOptions)
 	private.HandleFunc("GET /api/games/{id}/cover", a.gameImage("cover"))
 	private.HandleFunc("GET /api/games/{id}/icon", a.gameImage("icon"))
 	private.HandleFunc("POST /api/uploads", a.uploadBegin)
@@ -208,6 +236,7 @@ func (a *API) session(w http.ResponseWriter, r *http.Request) {
 		"auth":       a.Auth.Enabled(),
 		"hostname":   a.Hostname,
 		"version":    a.Version,
+		"scripts":    a.ScriptsAllowed(),
 	})
 }
 
@@ -383,6 +412,15 @@ func classify(err error) (int, string, error) {
 		{vfs.ErrNotDir, http.StatusBadRequest, "not_dir"},
 		{vfs.ErrProtected, http.StatusForbidden, "protected"},
 		{vfs.ErrUnsupported, http.StatusBadRequest, "unsupported"},
+		{files.ErrNoRights, http.StatusBadRequest, "no_rights"},
+		{errScriptsOff, http.StatusForbidden, "scripts_off"},
+		{script.ErrKind, http.StatusBadRequest, "not_script"},
+		{script.ErrBusy, http.StatusConflict, "scripts_busy"},
+		{script.ErrUnknown, http.StatusNotFound, "script_gone"},
+		{script.ErrEnded, http.StatusConflict, "script_ended"},
+		{script.ErrVisible, http.StatusConflict, "script_visible"},
+		{steam.ErrSilent, http.StatusGatewayTimeout, "steam_silent"},
+		{steam.ErrFailed, http.StatusBadGateway, "steam_failed"},
 		{trash.ErrUnavailable, http.StatusConflict, "no_trash"},
 		{prefs.ErrInvalid, http.StatusBadRequest, "bad_request"},
 		{history.ErrInvalid, http.StatusBadRequest, "bad_request"},

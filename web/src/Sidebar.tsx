@@ -1,5 +1,5 @@
 import {
-  Cloud, Columns2, Download, Gamepad2, HardDrive, House, Joystick, Laptop, Monitor, PencilLine, Plus, Server, Star, Trash2, Unplug, type LucideIcon,
+  ChartPie, Cloud, Columns2, Download, Gamepad2, HardDrive, House, Joystick, Laptop, Monitor, PencilLine, Plus, Server, Star, Trash2, Unplug, type LucideIcon,
 } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import type { Place, Remote } from "./api";
@@ -89,7 +89,7 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
           {item("favorites", Star, t("place.favorites"), { kind: "favorites" }, current?.kind === "favorites")}
         </div>
         <Section title="Steam Deck">
-          {places.map((p) => item(p.path, icons[p.id], deckPlaceName(p), { kind: "files", src: DECK, path: p.path }, p === here))}
+          {places.filter((p) => p.id !== "root").map((p) => item(p.path, icons[p.id], deckPlaceName(p), { kind: "files", src: DECK, path: p.path }, p === here))}
         </Section>
         <Section title={t("nav.servers")}>
           {remotes.map((r) => item(r.id, r.type === "webdav" || r.type === "s3" ? Cloud : Server, r.name, { kind: "files", src: r.id, path: "" }, current?.kind === "files" && current.src === r.id, r))}
@@ -101,7 +101,10 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
             </span>
           </button>
         </Section>
-        <div className="card mt-auto p-2">{item("trash", Trash2, t("place.trash"), { kind: "trash" }, current?.kind === "trash")}</div>
+        <div className="card mt-auto p-2">
+          {item("usage", ChartPie, t("storage.title"), { kind: "usage", path: "" }, current?.kind === "usage")}
+          {item("trash", Trash2, t("place.trash"), { kind: "trash" }, current?.kind === "trash")}
+        </div>
       </nav>
     </>
   );

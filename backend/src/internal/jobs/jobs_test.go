@@ -392,7 +392,7 @@ func TestReessayerLesEchecs(t *testing.T) {
 		t.Fatal(j)
 	}
 	w.srv.set(nil)
-	if err := w.Retry(id); err != nil {
+	if err := w.Retry(id, ""); err != nil {
 		t.Fatal(err)
 	}
 	if j = w.until(id, over); j.State != Done || len(j.Errors) != 0 || w.content("dst/lot/mauvais.txt") != "mauvais" {
@@ -401,7 +401,7 @@ func TestReessayerLesEchecs(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(w.root, "src/lot")); err == nil {
 		t.Fatal("dossier d'origine encore là")
 	}
-	if err := w.Retry(id); !errors.Is(err, ErrRequest) {
+	if err := w.Retry(id, ""); !errors.Is(err, ErrRequest) {
 		t.Fatal("nouvel essai d'un travail réussi")
 	}
 	w.clean("dst/lot")

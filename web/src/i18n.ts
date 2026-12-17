@@ -27,6 +27,117 @@ const texts = {
   "place.games": ["Jeux", "Games"],
   "place.favorites": ["Favoris", "Favorites"],
   "place.trash": ["Corbeille", "Trash"],
+  "place.usage": ["Analyse du stockage", "Storage analysis"],
+
+  "key.delete": ["Suppr", "Del"],
+  "key.shiftDelete": ["Maj Suppr", "Shift Del"],
+
+  "search.deep": ["Chercher dans les sous-dossiers", "Search subfolders"],
+  "search.busy": ["Recherche…", "Searching…"],
+  "search.found": ["{n} trouvé(s)", "{n} found"],
+  "search.more": ["Seuls les {n} premiers sont affichés : précise ta recherche.", "Only the first {n} are shown: narrow your search."],
+  "search.unread": ["{n} dossier(s) illisible(s)", "{n} unreadable folder(s)"],
+  "search.reveal": ["Ouvrir l'emplacement", "Open location"],
+
+  "compress.title": ["Créer une archive", "Create an archive"],
+  "compress.name": ["Nom de l'archive", "Archive name"],
+  "compress.format": ["Format", "Format"],
+  "compress.zip": ["S'ouvre partout. Les liens symboliques sont laissés de côté.", "Opens everywhere. Symbolic links are left out."],
+  "compress.zst": ["Plus rapide et plus petit, garde les liens. Pour le Deck et Linux.", "Faster and smaller, keeps links. For the Deck and Linux."],
+  "compress.run": ["Compresser", "Compress"],
+
+  "rights.title": ["Droits", "Permissions"],
+  "rights.owner": ["Propriétaire", "Owner"],
+  "rights.group": ["Groupe", "Group"],
+  "rights.others": ["Autres", "Others"],
+  "rights.read": ["Lecture", "Read"],
+  "rights.write": ["Écriture", "Write"],
+  "rights.run": ["Exécution", "Execute"],
+  "rights.deep": ["Appliquer aussi au contenu des dossiers", "Also apply to folder contents"],
+  "rights.deepHelp": [
+    "L'exécution n'est ajoutée qu'aux dossiers et aux fichiers déjà exécutables, et n'est jamais retirée aux dossiers\u00a0: ils deviendraient inaccessibles.",
+    "Execute is only added to folders and files that are already executable, and never removed from folders: they would become unreachable.",
+  ],
+  "rights.save": ["Appliquer", "Apply"],
+  "rights.failed": ["{n} élément(s) refusé(s)", "{n} item(s) refused"],
+
+  "script.off": ["Exécution de scripts désactivée", "Running scripts is turned off"],
+  "script.offText": [
+    "Sur le Deck, ouvre DeckDrop dans le menu d'accès rapide, puis ses paramètres, et active «\u00a0Exécuter des scripts\u00a0». Le mot de passe de DeckDrop doit être actif.",
+    "On the Deck, open DeckDrop in the quick access menu, then its settings, and turn on “Run scripts”. The DeckDrop password must be on.",
+  ],
+  "script.title": ["Exécuter «\u00a0{name}\u00a0»\u00a0?", "Run “{name}”?"],
+  "script.text": [
+    "Le script pourra lire, modifier et supprimer tes fichiers sur le Deck. N'exécute que ce que tu connais.",
+    "The script will be able to read, change and delete your files on the Deck. Only run what you know.",
+  ],
+  "script.run": ["Exécuter", "Run"],
+  "script.read": ["Lire le script", "Read the script"],
+  "script.running": ["En cours…", "Running…"],
+  "script.asks": ["Le script attend un mot de passe", "The script is waiting for a password"],
+  "script.away": ["Steam Deck injoignable, nouvel essai…", "Steam Deck unreachable, retrying…"],
+  "script.done": ["Terminé", "Finished"],
+  "script.code": ["Terminé avec le code d'erreur {n}", "Finished with error code {n}"],
+  "script.stopped": ["Arrêté", "Stopped"],
+  "script.stop": ["Arrêter", "Stop"],
+  "script.keep": ["Laisser tourner", "Keep running"],
+  "script.leave": ["Le script tourne encore", "The script is still running"],
+  "script.leaveText": [
+    "Pour le retrouver, exécute-le à nouveau ou recharge la page\u00a0: il ne sera pas lancé deux fois.",
+    "To get back to it, run it again or reload the page: it will not be started twice.",
+  ],
+  "script.output": ["Sortie du script", "Script output"],
+  "script.lost": ["Début de la sortie non conservé…", "Beginning of the output not kept…"],
+  "script.field": ["Répondre au script", "Reply to the script"],
+  "script.send": ["Envoyer", "Send"],
+  "script.secret": ["Mot de passe demandé par le script", "Password requested by the script"],
+  "script.secretField": ["Mot de passe", "Password"],
+  "script.secretHelp": [
+    "Pour sudo, c'est celui de l'utilisateur deck, pas le code de DeckDrop. SteamOS n'en a pas au départ\u00a0: crée-le avec la commande «\u00a0passwd\u00a0» en mode Bureau. Il n'est jamais enregistré.",
+    "For sudo, this is the deck user's password, not the DeckDrop code. SteamOS has none at first: create it with the “passwd” command in Desktop Mode. It is never saved.",
+  ],
+  "script.clear": ["Cette page n'est pas chiffrée\u00a0: le mot de passe circulerait en clair sur ton réseau. Passe plutôt par", "This page is not encrypted: the password would travel in clear text on your network. Better use"],
+
+  "steam.title": ["Ajouter à Steam", "Add to Steam"],
+  "steam.name": ["Nom dans la bibliothèque", "Name in the library"],
+  "steam.tool": ["Lancer avec", "Run with"],
+  "steam.noTool": ["Sans outil de compatibilité", "No compatibility tool"],
+  "steam.options": ["Options de lancement", "Launch options"],
+  "steam.optionsHelp": [
+    "%command% désigne le jeu. Exemple\u00a0: mangohud %command%. Pris en compte au prochain lancement.",
+    "%command% stands for the game. Example: mangohud %command%. Applies the next time it starts.",
+  ],
+  "steam.reading": ["Demande à Steam…", "Asking Steam…"],
+  "steam.optionsSaved": ["Options de lancement enregistrées", "Launch options saved"],
+  "steam.optional": ["Facultatif", "Optional"],
+  "steam.runnable": ["DeckDrop rend aussi ce fichier exécutable si besoin.", "DeckDrop also makes this file executable if needed."],
+  "steam.known": ["Ce fichier est déjà dans Steam\u00a0: «\u00a0{name}\u00a0».", "This file is already in Steam: “{name}”."],
+  "steam.add": ["Ajouter", "Add"],
+  "steam.again": ["Ajouter quand même", "Add anyway"],
+  "steam.added": ["«\u00a0{name}\u00a0» ajouté à Steam", "“{name}” added to Steam"],
+
+  "password.title": ["Archive protégée", "Protected archive"],
+  "password.text": ["Donne le mot de passe de «\u00a0{name}\u00a0». Il n'est jamais enregistré.", "Enter the password for “{name}”. It is never saved."],
+  "password.run": ["Extraire", "Extract"],
+  "password.wrong": ["Mot de passe incorrect", "Wrong password"],
+  "password.enter": ["Donner le mot de passe", "Enter the password"],
+  "password.field": ["Mot de passe de l'archive", "Archive password"],
+
+  "usage.folders": ["Contenu", "Contents"],
+  "usage.biggest": ["Gros fichiers", "Large files"],
+  "usage.leftovers": ["Restes de jeux", "Game leftovers"],
+  "usage.leftoversHelp": [
+    "Steam a gardé ces dossiers après une désinstallation. Un préfixe Proton peut contenir des sauvegardes\u00a0: ouvre-le avant de le supprimer.",
+    "Steam kept these folders after an uninstall. A Proton prefix may hold saves: open it before deleting it.",
+  ],
+  "usage.app": ["Jeu Steam n° {id}", "Steam game #{id}"],
+  "usage.noBiggest": ["Aucun fichier de plus de 1 Mo", "No file larger than 1 MB"],
+  "usage.computing": ["Mesure en cours, les tailles augmentent encore…", "Measuring, sizes are still growing…"],
+  "usage.measured": ["Mesuré à {time}", "Measured at {time}"],
+  "usage.again": ["Mesurer à nouveau", "Measure again"],
+  "usage.open": ["Ouvrir dans les fichiers", "Open in files"],
+  "usage.analyze": ["Analyser", "Analyze"],
+  "usage.trashHint": ["La place est libérée quand la corbeille est vidée", "Space is freed once the trash is emptied"],
 
   "nav.menu": ["Emplacements", "Places"],
   "nav.servers": ["Serveurs", "Servers"],
@@ -97,6 +208,7 @@ const texts = {
   "history.trash": ["Corbeille", "Trash"],
   "history.delete": ["Suppression", "Deletion"],
   "history.extract": ["Extraction", "Extraction"],
+  "history.compress": ["Compression", "Compression"],
   "history.upload": ["Envoi", "Upload"],
 
   "local.title": ["Les fichiers de cet appareil", "Files on this device"],
@@ -143,6 +255,11 @@ const texts = {
   "menu.extractFirst": ["Extraire\u00a0: copie-la d'abord sur le Deck", "Extract: copy it to the Deck first"],
   "extract.text": ["Tout sera extrait sur le Deck, dans un nouveau dossier «\u00a0{name}\u00a0» à côté de l'archive.", "Everything will be extracted on the Deck, into a new “{name}” folder next to the archive."],
   "menu.extractTo": ["Extraire vers {to}", "Extract to {to}"],
+  "menu.run": ["Exécuter…", "Run…"],
+  "menu.options": ["Options de lancement…", "Launch options…"],
+  "menu.steam": ["Ajouter à Steam…", "Add to Steam…"],
+  "menu.rights": ["Droits…", "Permissions…"],
+  "menu.compress": ["Compresser…", "Compress…"],
   "menu.star": ["Ajouter aux favoris", "Add to favorites"],
   "menu.unstar": ["Retirer des favoris", "Remove from favorites"],
   "menu.download": ["Télécharger", "Download"],
@@ -208,8 +325,22 @@ const texts = {
 
   "trash.empty": ["La corbeille est vide", "Trash is empty"],
   "trash.purgeAll": ["Vider la corbeille", "Empty trash"],
+  "trash.purgeShort": ["Vider", "Empty"],
   "trash.from": ["Venait de {path}", "From {path}"],
   "trash.moved": ["Placé dans la corbeille", "Moved to trash"],
+  "trash.auto": ["Vidage automatique", "Automatic emptying"],
+  "trash.never": ["Jamais", "Never"],
+  "trash.after": ["Après {n} jours", "After {n} days"],
+  "trash.autoTitle": ["Vider automatiquement après {n} jours\u00a0?", "Empty automatically after {n} days?"],
+  "trash.autoText": [
+    "Ce qui est dans la corbeille depuis plus de {n} jours sera supprimé définitivement, y compris ce que tu y as mis en mode Bureau. Dès maintenant\u00a0: {now} élément(s).",
+    "Anything in the trash for more than {n} days will be permanently deleted, including what you put there in Desktop Mode. Right now: {now} item(s).",
+  ],
+  "trash.autoRun": ["Activer", "Turn on"],
+  "trash.autoOn": ["Se vide après {n} jours", "Empties after {n} days"],
+  "trash.conflictText": ["Leur place d'origine est occupée. Que faire de ceux-là\u00a0?", "Their original location is taken. What should happen to these?"],
+  "trash.leave": ["Laisser dans la corbeille", "Leave in trash"],
+  "trash.select": ["Sélectionner {name}", "Select {name}"],
 
   "storage.title": ["Stockage", "Storage"],
   "storage.internal": ["Stockage interne", "Internal storage"],
@@ -232,6 +363,12 @@ const texts = {
   "settings.hidden": ["Afficher les fichiers cachés", "Show hidden files"],
   "settings.shared": ["Réglages, favoris et serveurs\u00a0: gardés par le plugin, communs à tous tes appareils.", "Settings, favorites and servers: kept by the plugin, shared by all your devices."],
   "settings.private": ["Réglages, favoris et serveurs\u00a0: gardés dans ce navigateur seulement.", "Settings, favorites and servers: kept in this browser only."],
+  "settings.report": ["Rapport de bug", "Bug report"],
+  "settings.reportText": [
+    "Ce rapport évite les noms de fichiers, les adresses, les comptes et les mots de passe. Relis-le quand même avant de le partager.",
+    "This report leaves out file names, addresses, accounts and passwords. Read it through before sharing it anyway.",
+  ],
+  "settings.reportSave": ["Télécharger le rapport", "Download the report"],
   "settings.layout": ["Réinitialiser la vue", "Reset the view"],
 
   "remote.add": ["Ajouter un serveur", "Add a server"],
@@ -288,6 +425,7 @@ const texts = {
   "activity.trash": ["Mise à la corbeille", "Moving to trash"],
   "activity.delete": ["Suppression", "Deleting"],
   "activity.extract": ["Extraction vers {to}", "Extracting to {to}"],
+  "activity.compress": ["Compression vers {to}", "Compressing to {to}"],
   "activity.several": ["{n} transferts en cours", "{n} transfers in progress"],
   "activity.left": ["{time} restantes", "{time} left"],
   "activity.finished": ["Terminé en {time}", "Finished in {time}"],
@@ -349,6 +487,15 @@ const texts = {
   "error.storage_changed": ["L'emplacement des réglages vient de changer, réessaie", "The settings location just changed, try again"],
   "error.unknown_remote": ["Ce serveur n'est plus enregistré", "This server is no longer saved"],
   "error.bad_remote": ["Réglages incomplets ou invalides", "Incomplete or invalid settings"],
+  "error.no_rights": ["Ce volume ne gère pas les droits des fichiers", "This volume does not support file permissions"],
+  "error.scripts_off": ["L'exécution de scripts est désactivée sur le Deck", "Running scripts is turned off on the Deck"],
+  "error.not_script": ["Ce fichier n'est pas un script", "This file is not a script"],
+  "error.scripts_busy": ["Trop de scripts tournent déjà", "Too many scripts are already running"],
+  "error.script_gone": ["Le Deck ne connaît plus ce script\u00a0: DeckDrop a redémarré", "The Deck no longer knows this script: DeckDrop restarted"],
+  "error.script_ended": ["Le script est terminé", "The script has ended"],
+  "error.script_visible": ["Le script n'attend plus de mot de passe, rien n'a été envoyé", "The script is no longer waiting for a password, nothing was sent"],
+  "error.steam_silent": ["Steam ne répond pas. Le Deck doit être allumé, en mode Jeu.", "Steam is not responding. The Deck must be on, in Gaming Mode."],
+  "error.steam_failed": ["Steam a refusé la demande", "Steam refused the request"],
   "error.need_secret": ["Ressaisis le mot de passe\u00a0: le serveur ou l'utilisateur a changé", "Enter the password again: the server or user changed"],
 } satisfies Record<string, [string, string]>;
 
@@ -414,8 +561,30 @@ export function formatDay(iso: string): string {
 }
 
 // Le Deck écrit ses messages en français.
+/** Libellés du rapport, dans l'ordre où le Deck les écrit. */
+const reportLabels: [RegExp, string][] = [
+  [/^Volume interne :/, "Internal volume:"],
+  [/^Volume externe (\d+) :/, "External volume $1:"],
+  [/(\d+) Go libres sur (\d+), système de fichiers/, "$1 GB free of $2, file system"],
+  [/^Mot de passe :/, "Password:"],
+  [/^Réglages dans le navigateur :/, "Settings in the browser:"],
+  [/^Veille :/, "Sleep lock:"],
+  [/^Serveurs :/, "Servers:"],
+  [/^Derniers transferts avec erreurs$/, "Latest transfers with errors"],
+  [/^Journal$/, "Log"],
+  [/(: |^)aucun$/, "$1none"],
+  [/: oui$/, ": yes"],
+  [/: non$/, ": no"],
+];
+
+/** Le journal lui-même reste en français : ce sont les messages du serveur. */
+export const reportText = (text: string) =>
+  language() === "fr" ? text : text.split("\n").map((line) => [...reportLabels, ...deckMessages].reduce((m, [from, to]) => m.replace(from, to), line)).join("\n");
+
 const deckMessages: [string, string][] = [
   ["archive protégée par un mot de passe", "password-protected archive"],
+  ["mot de passe incorrect", "wrong password"],
+  ["demande invalide", "invalid request"],
   ["archive illisible ou endommagée", "unreadable or damaged archive"],
   ["archive vide", "empty archive"],
   ["connexion perdue", "connection lost"],
@@ -440,8 +609,10 @@ const deckMessages: [string, string][] = [
 
 /** Traduit «\u00a0nom : message\u00a0». Le nom du fichier n'est jamais modifié. */
 export function deckText(message: string): string {
-  if (language() === "fr") return message;
+  const french = language() === "fr";
   const at = message.indexOf(" : ");
-  const reason = deckMessages.reduce((m, [from, to]) => m.replace(from, to), at < 0 ? message : message.slice(at + 3));
-  return at < 0 ? reason : `${message.slice(0, at)}: ${reason}`;
+  let reason = at < 0 ? message : message.slice(at + 3);
+  if (!french) reason = deckMessages.reduce((m, [from, to]) => m.replace(from, to), reason);
+  reason = reason.replace(/il manque (\d+) octets/, (_, n: string) => (french ? `il manque ${formatSize(+n)}` : `${formatSize(+n)} short`));
+  return at < 0 ? reason : `${message.slice(0, at)}${french ? " : " : ": "}${reason}`;
 }

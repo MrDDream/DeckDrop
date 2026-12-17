@@ -8,7 +8,8 @@ import { HistoryDialog } from "./HistoryDialog";
 import { Logo, Wordmark } from "./Logo";
 import { SettingsDialog } from "./SettingsDialog";
 import { Transfers } from "./Transfers";
-import { IconButton, openDialog } from "./ui";
+import { openFromMenu } from "./panes";
+import { Button, IconButton, openDialog } from "./ui";
 
 const order: StoragePart["id"][] = ["games", "gamedata", "files", "roms", "trash", "other"];
 const partName = (id: StoragePart["id"]) => t(`storage.${id}` as Key);
@@ -122,6 +123,16 @@ function Storage({ info }: { info: SystemInfo }) {
                   </li>
                 ))}
               </ul>
+              <Button
+                aria-label={pair(t("usage.analyze"), volumeName(v))}
+                className="mt-3 w-full py-1.5!"
+                onClick={() => {
+                  setOpen(false);
+                  openFromMenu({ kind: "usage", path: v.path });
+                }}
+              >
+                {t("usage.analyze")}
+              </Button>
             </section>
           ))}
           {info.computing && (

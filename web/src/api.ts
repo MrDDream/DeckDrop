@@ -1,6 +1,6 @@
 import { link } from "./link";
 
-export type Session = { authorized: boolean; auth: boolean; hostname: string; version: string; storage: "plugin" | "browser" };
+export type Session = { authorized: boolean; auth: boolean; hostname: string; version: string; storage: "plugin" | "browser"; /** Exécution de scripts permise par le plugin. */ scripts: boolean };
 export type Place = { id: "home" | "downloads" | "desktop" | "steam" | "emulation" | "volume" | "root"; name?: string; path: string };
 export type Entry = { name: string; path: string; dir: boolean; link?: boolean; broken?: boolean; size: number; modified: string; mode?: string };
 export type Listing = { src: string; path: string; parent?: string; entries: Entry[] };
@@ -10,10 +10,11 @@ export type Remote = {
   url?: string; region?: string; domain?: string; host_key?: string; has_password: boolean; has_key: boolean;
 };
 export type Job = {
-  id: string; kind: "copy" | "move" | "trash" | "delete" | "extract"; src: string; dst: string; dir: string; paths: string[];
+  id: string; kind: "copy" | "move" | "trash" | "delete" | "extract" | "compress"; src: string; dst: string; dir: string; paths: string[];
   state: "queued" | "running" | "done" | "partial" | "failed" | "cancelled";
   files: number; files_done: number; bytes: number; bytes_done: number; skipped: number; current: string; errors: string[];
   started?: string; finished?: string; paused?: boolean; waiting?: boolean;
+  name?: string; /** Mot de passe d'archive absent ou incorrect. */ locked?: boolean; renamed?: { from: string; to: string }[];
 };
 export type HistoryEntry = {
   kind: Job["kind"] | "upload"; name: string; count: number; src: string; dst?: string; dir?: string;
@@ -22,7 +23,12 @@ export type HistoryEntry = {
 export type GameFolder = { id: "install" | "data" | "prefix" | "saves" | "shaders" | "workshop" | "screenshots"; path: string };
 export type Game = { id: string; name: string; steam: boolean; size: number; cover: boolean; wide: boolean; icon: boolean; measuring?: boolean; folders?: GameFolder[] };
 export type Favorite = { src: string; path: string; dir: boolean; name?: string };
-export type TrashItem = { id: string; name: string; from: string; deleted: string; dir: boolean; size: number };
+export type TrashItem = { id: string; name: string; from: string; deleted: string; dir: boolean; size: number; measuring?: boolean };
+export type UsageItem = { name: string; path: string; dir: boolean; size: number; files?: number; modified?: string };
+export type Usage = {
+  path: string; root: string; computing: boolean; at?: string; size: number; files: number;
+  entries: UsageItem[]; biggest: UsageItem[]; leftovers: (UsageItem & { app: string; kind: "prefix" | "shaders" })[];
+};
 export type StoragePart = { id: "games" | "gamedata" | "files" | "roms" | "trash" | "other"; size: number };
 export type Volume = { internal: boolean; name?: string; path: string; total: number; free: number; parts: StoragePart[] };
 export type SystemInfo = { os: string; build?: string; model?: string; volumes: Volume[]; computing: boolean };

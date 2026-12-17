@@ -36,12 +36,27 @@ type ConflictError struct{ Names []string }
 func (e *ConflictError) Error() string { return "des éléments portent déjà ces noms" }
 
 type Spec struct {
-	Kind     string   `json:"kind"` // copy, move, trash, delete, extract
+	Kind     string   `json:"kind"` // copy, move, trash, delete, extract, compress
 	Src      string   `json:"src"`
 	Paths    []string `json:"paths"`
 	Dst      string   `json:"dst"`
 	Dir      string   `json:"dir"`
-	Conflict string   `json:"conflict"` // "", replace, rename ou skip
+	Conflict string   `json:"conflict"`          // "", replace, rename ou skip
+	Name     string   `json:"name,omitempty"`    // archive à créer
+	Password Secret   `json:"password,omitzero"` // archive à extraire
+}
+
+// Secret est lu dans une demande mais jamais réécrit : ni dans le journal, ni dans une
+// réponse. Après un redémarrage, il faut le redonner.
+type Secret string
+
+func (Secret) IsZero() bool   { return true }
+func (Secret) String() string { return "…" }
+
+// Renamed est un élément déplacé, avec son nouveau chemin.
+type Renamed struct {
+	From string `json:"from"`
+	To   string `json:"to"`
 }
 
 type State string
@@ -70,7 +85,9 @@ type Job struct {
 	Started   time.Time `json:"started"`
 	Finished  time.Time `json:"finished"`
 	Paused    bool      `json:"paused"`
-	Waiting   bool      `json:"waiting"` // liaison coupée, serveur ou disque pas encore là
+	Waiting   bool      `json:"waiting"`          // liaison coupée, serveur ou disque pas encore là
+	Locked    bool      `json:"locked,omitempty"` // mot de passe d'archive absent ou incorrect
+	Renamed   []Renamed `json:"renamed,omitempty"`
 }
 
 func (s State) over() bool { return s != Queued && s != Running }
@@ -83,6 +100,7 @@ type job struct {
 	skipped, troubles              atomic.Int64
 	log                            *journal
 	restored                       bool
+	listed                         map[string][]vfs.Entry // dossiers déjà lus, voir room
 
 	active atomic.Bool  // a sa place parmi les travaux qui avancent
 	heard  atomic.Int64 // dernier octet reçu
@@ -106,6 +124,8 @@ type Options struct {
 	Dir string
 	// Forget est appelé quand les fichiers d'un travail ne serviront plus.
 	Forget func(Spec)
+	// Moved est appelé pour chaque élément entièrement déplacé.
+	Moved func(src, from, dst, to string)
 }
 
 type Manager struct {
@@ -223,8 +243,8 @@ func (m *Manager) Pause(id string, paused bool) error {
 }
 
 // Retry reprend un travail terminé avec des erreurs. Ce qui est déjà arrivé n'est ni
-// recopié ni écrasé.
-func (m *Manager) Retry(id string) error {
+// recopié ni écrasé. password remplace celui d'une archive, s'il n'est pas vide.
+func (m *Manager) Retry(id string, password Secret) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	j := m.find(id)
@@ -233,7 +253,10 @@ func (m *Manager) Retry(id string) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	j.cancel, j.State, j.Errors, j.down = cancel, Queued, []string{}, time.Time{}
-	j.Started, j.Finished = time.Time{}, time.Time{}
+	j.Started, j.Finished, j.Locked, j.Renamed = time.Time{}, time.Time{}, false, nil
+	if password != "" {
+		j.Password = password
+	}
 	for _, n := range []*atomic.Int64{&j.files, &j.filesDone, &j.bytes, &j.moved, &j.skipped} {
 		n.Store(0)
 	}
@@ -244,7 +267,7 @@ func (m *Manager) Retry(id string) error {
 }
 
 func (m *Manager) check(ctx context.Context, s *Spec) error {
-	if len(s.Paths) == 0 || !slices.Contains([]string{"copy", "move", "trash", "delete", "extract"}, s.Kind) ||
+	if len(s.Paths) == 0 || !slices.Contains([]string{"copy", "move", "trash", "delete", "extract", "compress"}, s.Kind) ||
 		!slices.Contains([]string{"", "replace", "rename", "skip"}, s.Conflict) {
 		return ErrRequest
 	}
@@ -258,8 +281,19 @@ func (m *Manager) check(ctx context.Context, s *Spec) error {
 		}
 		s.Paths[i] = clean
 	}
-	if (s.Kind == "trash" || s.Kind == "extract") && s.Src != vfs.Deck {
+	if (s.Kind == "trash" || s.Kind == "extract" || s.Kind == "compress") && s.Src != vfs.Deck {
 		return vfs.ErrUnsupported
+	}
+	if s.Kind == "compress" {
+		if s.Dst != vfs.Deck {
+			return vfs.ErrUnsupported
+		}
+		if err := vfs.CheckName(s.Name); err != nil {
+			return err
+		}
+		if _, ext := splitArchive(s.Name); ext == "" || s.Conflict == "skip" {
+			return ErrRequest
+		}
 	}
 	if s.Kind == "extract" {
 		for _, p := range s.Paths {
@@ -279,7 +313,7 @@ func (m *Manager) check(ctx context.Context, s *Spec) error {
 		Movable(string) (string, error)
 	}); ok {
 		check := d.Movable
-		if s.Kind == "copy" || s.Kind == "extract" {
+		if s.Kind == "copy" || s.Kind == "extract" || s.Kind == "compress" {
 			check = d.Locate
 		}
 		for i, p := range s.Paths {
@@ -309,6 +343,16 @@ func (m *Manager) check(ctx context.Context, s *Spec) error {
 	}
 	if s.Kind == "extract" {
 		return nil // toujours dans un nouveau dossier
+	}
+	if s.Kind == "compress" {
+		target := path.Join(s.Dir, s.Name)
+		if slices.Contains(s.Paths, target) {
+			return fmt.Errorf("%w : l'archive se contiendrait elle-même", ErrRequest)
+		}
+		if _, err := dst.Stat(ctx, target); err == nil && s.Conflict == "" {
+			return &ConflictError{[]string{s.Name}}
+		}
+		return nil
 	}
 	names := []string{}
 	for _, p := range s.Paths {
@@ -389,7 +433,7 @@ func (j *job) forget() {
 
 func (j *job) snapshot() Job {
 	out := j.Job
-	out.Errors = slices.Clone(out.Errors)
+	out.Errors, out.Renamed = slices.Clone(out.Errors), slices.Clone(out.Renamed)
 	out.Files, out.FilesDone, out.Bytes, out.BytesDone, out.Skipped = j.files.Load(), j.filesDone.Load(), j.bytes.Load(), j.moved.Load(), j.skipped.Load()
 	if !out.State.over() {
 		if out.State == Running && !j.active.Load() {
@@ -411,6 +455,7 @@ func (j *job) failed(p string, err error) {
 	log.Printf("%s %s : %v", j.Kind, p, err)
 	j.troubles.Add(1)
 	j.set(func() {
+		j.Locked = j.Locked || errors.Is(err, errEncrypted) || errors.Is(err, errPassword)
 		if len(j.Errors) < 50 {
 			j.Errors = append(j.Errors, path.Base(p)+" : "+Explain(err))
 		}
@@ -465,7 +510,7 @@ func (j *job) run(ctx context.Context) {
 	case ctx.Err() != nil:
 		j.State = Cancelled
 	case len(j.Errors) == 0:
-		j.State = Done
+		j.State, j.Password = Done, ""
 	case j.filesDone.Load() > 0:
 		j.State = Partial
 	default:
@@ -555,6 +600,14 @@ func (j *job) work(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if j.Kind == "compress" {
+		return j.compress(ctx, src, dst)
+	}
+	if j.Kind != "extract" {
+		if err := j.room(ctx, src, dst); err != nil {
+			return err
+		}
+	}
 	workers := max(a, b)
 	if a > 1 && b > 1 {
 		workers = min(a, b)
@@ -587,6 +640,12 @@ func (j *job) work(ctx context.Context) error {
 		if clean {
 			if err := j.guarantee(dst); err != nil {
 				return err
+			}
+			if to := j.log.item(p).target; j.Kind == "move" && to != "" {
+				j.set(func() { j.Renamed = append(j.Renamed, Renamed{p, to}) })
+				if j.manager.Moved != nil {
+					j.manager.Moved(j.Src, p, j.Dst, to)
+				}
 			}
 			j.log.add(line{Item: p, Over: true, Files: j.filesDone.Load() - files, Bytes: j.moved.Load() - bytes})
 		}
@@ -746,8 +805,8 @@ func (j *job) transfer(ctx context.Context, src, dst vfs.FS, p string, workers i
 			return nil
 		}
 		dirs = append(dirs, task{e, to})
-		var children []vfs.Entry
-		if err := j.insist(ctx, func() (err error) { children, err = src.List(ctx, e.Path); return err }); err != nil {
+		children, err := j.list(ctx, src, e.Path)
+		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}

@@ -1,4 +1,4 @@
-import { ChevronDown, Cloud, Gamepad2, Laptop, Plus, Search, Server, Star, Trash2, X, type LucideIcon } from "lucide-react";
+import { ChartPie, ChevronDown, Cloud, Gamepad2, Laptop, Plus, Search, Server, Star, Trash2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { sourceName } from "./actions";
 import { remotes } from "./client";
@@ -11,6 +11,7 @@ export function locLook(loc: Loc): { name: string; icon: LucideIcon } {
   if (loc.kind === "games") return { name: t("place.games"), icon: Gamepad2 };
   if (loc.kind === "favorites") return { name: t("place.favorites"), icon: Star };
   if (loc.kind === "trash") return { name: t("place.trash"), icon: Trash2 };
+  if (loc.kind === "usage") return { name: t("place.usage"), icon: ChartPie };
   if (loc.kind === "local") return { name: t("place.local"), icon: Laptop };
   const type = remotes().find((r) => r.id === loc.src)?.type;
   return { name: sourceName(loc.src), icon: loc.src === DECK ? Gamepad2 : type === "webdav" || type === "s3" ? Cloud : Server };
@@ -24,6 +25,7 @@ export function sourceMenu(pick: (loc: Loc) => void, current?: Loc): (MenuItem |
     { kind: "games" },
     { kind: "favorites" },
     ...remotes().map((r): Loc => ({ kind: "files", src: r.id, path: "" })),
+    { kind: "usage", path: "" },
     { kind: "trash" },
   ];
   return [
@@ -39,10 +41,12 @@ type Props = {
   subheader?: ReactNode;
   filter?: string;
   setFilter: (v: string | undefined) => void;
+  /** Sous le champ de filtre, tant qu'il est ouvert. */
+  filterTools?: ReactNode;
   children: ReactNode;
 };
 
-export function PaneFrame({ pane, tools, subheader, filter, setFilter, children }: Props) {
+export function PaneFrame({ pane, tools, subheader, filter, setFilter, filterTools, children }: Props) {
   const { panes, active } = useLayout();
   const current = pane.id === active;
   const { name, icon: Icon } = locLook(pane.loc);
@@ -87,6 +91,7 @@ export function PaneFrame({ pane, tools, subheader, filter, setFilter, children 
           className="mx-3 mt-1 rounded-full border border-line bg-ink px-4 py-1.5 text-base sm:text-sm"
         />
       )}
+      {searching && filterTools}
       {subheader}
       {children}
     </section>

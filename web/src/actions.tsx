@@ -1,18 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import {
-  ClipboardPaste, Columns2, Copy, Download, Eye, FilePlus2, FileText, LoaderCircle, FolderOpen, FolderPlus, FolderUp, Info, ListX, PackageOpen, PencilLine, Scissors, Send, SquareCheck, Star, StarOff, Trash2, Upload,
+  ClipboardPaste, Columns2, Copy, Download, Eye, FileArchive, Gamepad2, ShieldCheck, SquareTerminal, FilePlus2, FileText, LoaderCircle, FolderOpen, FolderPlus, FolderUp, Info, ListX, PackageOpen, PencilLine, Scissors, Send, SquareCheck, Star, StarOff, Trash2, Upload,
 } from "lucide-react";
 import { api, ApiError, post, type Entry, type Favorite } from "./api";
-import { client, favorites, places, refreshAll, remotes, starFavorite } from "./client";
+import { compress } from "./archives";
+import { showRights } from "./rights";
+import { runScript } from "./scripts";
+import { addToSteam } from "./steam";
+import { client, favorites, moveFavorites, places, refreshAll, remotes, starFavorite } from "./client";
 import { startDiskJob } from "./diskjobs";
 import type { OpenFile } from "./Editor";
 import { errorText, formatDate, formatSize, t } from "./i18n";
 import { link } from "./link";
 import {
-  addDisk, addLocal, collectLocal, deleteLocal, diskAccess, forgetLocal, guard, insideDisk, isDisk, localSize, makeFolder, openLocal, parentPath, pickFiles, renameLocal, writeLocal,
+  addDisk, addLocal, collectLocal, deleteLocal, diskAccess, forgetLocal, guard, insideDisk, isDisk, joinPath, localSize, makeFolder, openLocal, parentPath, pickFiles, renameLocal, writeLocal,
 } from "./local";
-import { archiveFolder, isArchive, mediaKind } from "./media";
+import { archiveFolder, isArchive, isProgram, isScript, mediaKind } from "./media";
 import { DECK, layout, LOCAL, openBeside, type Loc, type Pane } from "./panes";
 import { Preview } from "./Preview";
 import { createStore } from "./store";
@@ -81,7 +85,8 @@ export async function transfer(kind: "copy" | "move", from: Items, to: Place, co
   }
 }
 
-function ConflictDialog({ names, choose, close }: { names: string[]; choose: (c: Conflict) => void; close: () => void }) {
+/** « skip » est la seule autre issue quand rien ne peut être remplacé. */
+export function ConflictDialog({ names, choose, close, text = t("dialog.conflictText"), skip = t("dialog.skip"), replace = true }: { names: string[]; choose: (c: Conflict) => void; close: () => void; text?: string; skip?: string; replace?: boolean }) {
   const pick = (c: Conflict) => () => {
     close();
     choose(c);
@@ -92,10 +97,10 @@ function ConflictDialog({ names, choose, close }: { names: string[]; choose: (c:
         {names.slice(0, 6).map((n) => <li key={n} className="truncate">{n}</li>)}
         {names.length > 6 && <li className="text-soft">{t("dialog.more", { n: names.length - 6 })}</li>}
       </ul>
-      <p className="mt-4 text-sm text-soft">{t("dialog.conflictText")}</p>
+      <p className="mt-4 text-sm text-soft">{text}</p>
       <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <Button onClick={pick("skip")}>{t("dialog.skip")}</Button>
-        <Button onClick={pick("replace")}>{t("dialog.replace")}</Button>
+        <Button onClick={pick("skip")}>{skip}</Button>
+        {replace && <Button onClick={pick("replace")}>{t("dialog.replace")}</Button>}
         <Button tone="accent" onClick={pick("rename")}>{t("dialog.keepBoth")}</Button>
       </div>
     </Dialog>
@@ -166,11 +171,7 @@ export const createIn = (to: Place, kind: "folders" | "newfile") =>
 async function changeName(src: string, entry: Entry, name: string) {
   if (src !== LOCAL) {
     await change("rename", { src, path: entry.path, name });
-    const starred = favoriteOf(src, entry.path);
-    if (starred) {
-      setFavorite(starred, false);
-      setFavorite({ ...starred, path: `${parentPath(entry.path) === "/" ? "" : parentPath(entry.path)}/${name}` }, true);
-    }
+    moveFavorites(src, entry.path, src, joinPath(parentPath(entry.path), name));
     return;
   }
   // Le navigateur ne renomme pas les dossiers : copie complète, puis retrait de l'ancien.
@@ -333,9 +334,9 @@ const otherPlaces = (pane: Pane) => {
   });
 };
 
-type Tools = { open: (e: Entry) => void; select: () => void; list: Entry[] };
+type Tools = { open: (e: Entry) => void; select: () => void; list: Entry[]; reveal?: () => void };
 
-export function entryMenu(pane: Pane, here: Place, entries: Entry[], { open, select, list }: Tools): (MenuItem | false)[] {
+export function entryMenu(pane: Pane, here: Place, entries: Entry[], { open, select, list, reveal }: Tools): (MenuItem | false)[] {
   const { src } = here;
   const one = entries.length === 1 ? entries[0]! : undefined;
   const local = src === LOCAL;
@@ -345,14 +346,19 @@ export function entryMenu(pane: Pane, here: Place, entries: Entry[], { open, sel
   const targets = otherPlaces(pane).filter((p) => !(p.src === src && p.path === here.path) && (p.src !== LOCAL || isDisk(p.path)));
   const packed = entries.every((e) => !e.dir && !e.broken && isArchive(e.name));
   const archives = packed && src === DECK;
+  const plainFile = src === DECK && !!one && !one.dir && !one.broken;
   return [
     !!one && !one.dir && !one.broken && !!mediaKind(one.name) && { label: t("menu.preview"), icon: Eye, hint: "↵", run: () => preview(src, one, list) },
+    !!reveal && { label: t("search.reveal"), icon: FolderOpen, run: reveal },
     !!one?.dir && { label: t("menu.open"), icon: FolderOpen, hint: "↵", run: () => open(one) },
     !!one?.dir && { label: t("menu.beside"), icon: Columns2, run: () => openBeside(locOf({ src, path: one.path }), pane.id) },
     !!one && editable(src, one, maybeText) && { label: t("menu.edit_text"), icon: FileText, run: () => editText(src, one) },
+    !!one && plainFile && isScript(one.name) && { label: t("menu.run"), icon: SquareTerminal, run: () => void runScript(one, () => editText(src, one)) },
+    !!one && plainFile && isProgram(one.name) && { label: t("menu.steam"), icon: Gamepad2, run: () => addToSteam(one) },
     archives && { label: t("menu.extract"), icon: PackageOpen, run: () => extract(entries, here) },
     packed && !archives && { label: t("menu.extractFirst"), icon: PackageOpen, disabled: true, run: () => {} },
     ...(archives ? targets.filter((to) => to.src !== LOCAL).map((to) => ({ label: t("menu.extractTo", { to: placeLabel(to) }), icon: PackageOpen, run: () => extract(entries, to) })) : []),
+    src === DECK && entries.every((e) => !e.broken) && { label: t("menu.compress"), icon: FileArchive, run: () => compress(entries, here.path) },
     !local && { label: t(one && !one.dir ? "menu.download" : "menu.downloadZip"), icon: Download, run: () => download(items) },
     null,
     ...targets.flatMap((to): MenuItem[] => [
@@ -367,11 +373,12 @@ export function entryMenu(pane: Pane, here: Place, entries: Entry[], { open, sel
     !!one && owned && { label: t("menu.rename"), icon: PencilLine, hint: "F2", run: () => rename(src, one) },
     !!one && !local && favoriteItem({ src, path: one.path, dir: one.dir }),
     !!one && { label: t("menu.select"), icon: SquareCheck, run: select },
+    src === DECK && entries.every((e) => !e.link && !e.broken) && { label: t("menu.rights"), icon: ShieldCheck, run: () => showRights(entries) },
     { label: t("menu.properties"), icon: Info, run: () => showProperties(items) },
     null,
     !owned && { label: t("local.forget"), icon: ListX, run: () => remove(items) },
-    src === DECK && { label: t("menu.trash"), icon: Trash2, danger: true, hint: "Suppr", run: () => remove(items) },
-    owned && { label: t("menu.delete"), icon: Trash2, danger: true, hint: src === DECK ? "Maj Suppr" : "Suppr", run: () => remove(items, true) },
+    src === DECK && { label: t("menu.trash"), icon: Trash2, danger: true, hint: t("key.delete"), run: () => remove(items) },
+    owned && { label: t("menu.delete"), icon: Trash2, danger: true, hint: t(src === DECK ? "key.shiftDelete" : "key.delete"), run: () => remove(items, true) },
   ];
 }
 

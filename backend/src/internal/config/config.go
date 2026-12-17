@@ -30,7 +30,11 @@ type Data struct {
 	// Boot reconnaît un nouvel allumage d'une simple relance du plugin.
 	Boot string `json:"boot,omitempty"`
 	// InBrowser laisse chaque navigateur garder ses favoris, réglages et serveurs.
-	InBrowser    bool      `json:"in_browser,omitempty"`
+	InBrowser bool `json:"in_browser,omitempty"`
+	// Scripts autorise l'exécution de scripts depuis la page, si le mot de passe est actif.
+	Scripts bool `json:"scripts,omitempty"`
+	// TrashDays vide la corbeille de ce qui y est depuis plus longtemps. 0 : jamais.
+	TrashDays    int       `json:"trash_days,omitempty"`
 	PasswordSalt []byte    `json:"password_salt,omitempty"`
 	PasswordHash []byte    `json:"password_hash,omitempty"`
 	Sessions     []Session `json:"sessions,omitempty"`

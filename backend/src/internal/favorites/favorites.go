@@ -10,7 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
+
+	"deckdrop/internal/vfs"
 )
 
 const limit = 300
@@ -66,6 +69,26 @@ func (s *Store) Set(f Favorite, on bool) error {
 		return ErrFull
 	case on:
 		next = append(next, f)
+	}
+	return s.write(next)
+}
+
+// Move fait suivre les favoris d'un élément déplacé ou renommé, et de tout son contenu.
+func (s *Store) Move(src, from, dst, to string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := []Favorite{}
+	changed := false
+	for _, f := range s.list {
+		if f.Source == src && vfs.Within(f.Path, from) {
+			f.Source, f.Path, changed = dst, to+strings.TrimPrefix(f.Path, from), true
+		}
+		if !slices.ContainsFunc(next, func(x Favorite) bool { return x.Source == f.Source && x.Path == f.Path }) {
+			next = append(next, f)
+		}
+	}
+	if !changed {
+		return nil
 	}
 	return s.write(next)
 }

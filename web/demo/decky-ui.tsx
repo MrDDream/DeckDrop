@@ -40,6 +40,7 @@ export const PanelSection = ({ title, spinner, children }: any) => (
     {spinner ? <p>Chargement…</p> : children}
   </section>
 );
+export const NavEntryPositionPreferences = { MAINTAIN_Y: 1 };
 export const Focusable = ({ children, className, style }: any) => <div className={className} style={style}>{children}</div>;
 export const DialogButton = ({ children, className = "", ...props }: any) => (
   <button type="button" className={`DialogButton Focusable Steam ${className}`} {...props}>

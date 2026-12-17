@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CircleAlert, CircleSlash, Copy, FolderOpen, History, LoaderCircle, PackageOpen, Scissors, Search, SearchX, Trash2, Upload, type LucideIcon } from "lucide-react";
+import { ArrowRight, CircleAlert, CircleSlash, Copy, FileArchive, FolderOpen, History, LoaderCircle, PackageOpen, Scissors, Search, SearchX, Trash2, Upload, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { baseName, locOf, sourceName } from "./actions";
 import { api, type HistoryEntry } from "./api";
@@ -9,7 +9,7 @@ import { openFromMenu } from "./panes";
 import { Confirm, Dialog, IconButton, Message, notifyError, openDialog } from "./ui";
 
 type Kind = HistoryEntry["kind"];
-const icons: Record<Kind, LucideIcon> = { upload: Upload, copy: Copy, move: Scissors, extract: PackageOpen, trash: Trash2, delete: Trash2 };
+const icons: Record<Kind, LucideIcon> = { upload: Upload, copy: Copy, move: Scissors, extract: PackageOpen, compress: FileArchive, trash: Trash2, delete: Trash2 };
 const order = Object.keys(icons) as Kind[];
 
 const haystack = (e: HistoryEntry) => [e.name, e.dir, sourceName(e.src), e.dst && sourceName(e.dst), t(`history.${e.kind}`), ...(e.errors ?? []).map(deckText)].join(" ").toLowerCase();

@@ -1,8 +1,9 @@
-import type { Favorite, Listing, Place, Remote, Session, SystemInfo, TrashItem } from "../src/api";
+import type { Favorite, Listing, Place, Remote, Session, SystemInfo, TrashItem, Usage, UsageItem } from "../src/api";
 import { notify } from "../src/ui";
-import { base, CARD, disks, games, HOME, join, NAS, NAS_START, parent, picture, Refusal, say, STEAM, type Node } from "./disk";
-import { cancel, checkFree, diskOf, forgetServer, freeName, history, jobs, pause, relay, restore, retry, start, trash, type Spec } from "./jobs";
+import { addGame, base, CARD, disks, games, HOME, join, launches, modeOf, NAS, NAS_START, parent, picture, Refusal, say, STEAM, type Node } from "./disk";
+import { cancel, checkFree, diskOf, forgetServer, freeName, history, jobs, onMoved, pause, relay, restore, retry, start, trash, type Spec } from "./jobs";
 import { provide } from "./link";
+import { listScripts, readScript, startScript, stopScript, tellScript } from "./scripts";
 import { zip } from "./zip";
 
 // Répond à la place de `deckdropd`, dans la page elle-même. Aucune requête ne sort.
@@ -15,6 +16,12 @@ let favorites: Favorite[] = [
   { src: NAS, path: `${NAS_START}/Photos`, dir: true, name: say("Photos du NAS", "NAS photos") },
 ];
 let remotes: Remote[] = [{ id: NAS, name: say("NAS de démo", "Demo NAS"), type: "sftp", host: "nas.local", port: 22, user: "demo", start: NAS_START, has_password: true, has_key: false }];
+
+const follow = (src: string, from: string, dst: string, to: string) => {
+  favorites = favorites.map((f) => (f.src === src && (f.path === from || f.path.startsWith(`${from}/`)) ? { ...f, src: dst, path: to + f.path.slice(from.length) } : f));
+};
+onMoved((job) => job.renamed?.forEach((r) => follow(job.src, r.from, job.dst, r.to)));
+let trashDays = 0;
 
 const started = [deck.weigh(HOME).bytes, deck.weigh(CARD).bytes];
 function system(): SystemInfo {
@@ -140,6 +147,69 @@ async function batch(head: number, body: Blob) {
   };
 }
 
+/* Recherche et analyse */
+
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const escape = (text: string) => text.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+
+/** Même réponse que le Deck : une ligne par élément trouvé, puis la fin. */
+function search(src: string, dir: string, query: string, hidden: boolean) {
+  const disk = diskOf(src);
+  const tests = fold(query).split(/\s+/).filter(Boolean).map((w) => {
+    const joker = /[*?]/.test(w) && new RegExp(`^${escape(w).replace(/\*/g, ".*").replace(/\?/g, ".")}$`);
+    return (name: string) => (joker ? joker.test(name) : name.includes(w));
+  });
+  const prefix = dir === "/" ? "/" : `${dir}/`;
+  const hits = disk.tree(dir).filter(([p]) => p !== dir && (hidden || !p.slice(prefix.length).split("/").some((x) => x.startsWith("."))) && tests.every((test) => test(fold(base(p)))));
+  hits.sort(([a], [b]) => a.split("/").length - b.split("/").length);
+  const lines = hits.slice(0, 1000).map(([path, n]) => ({ name: base(path), path, dir: n.dir, size: n.size, modified: new Date(n.modified).toISOString() }));
+  return new Response([...lines, { done: true, more: hits.length > 1000, unread: 0 }].map((l) => `${JSON.stringify(l)}\n`).join(""));
+}
+
+function usage(path: string): Usage {
+  const root = [CARD, HOME].find((r) => path === r || path.startsWith(`${r}/`));
+  if (!root) throw new Refusal(400, "unsupported");
+  const item = (p: string): UsageItem => {
+    const node = deck.get(p);
+    const { bytes, files } = deck.weigh(p);
+    return { name: base(p), path: p, dir: node.dir, size: bytes, files, modified: new Date(node.modified).toISOString() };
+  };
+  const heavy = (a: UsageItem, b: UsageItem) => b.size - a.size;
+  const installed = new Set(games().map((g) => g.id));
+  const leftovers = path === HOME && deck.nodes.has(`${STEAM}/compatdata`)
+    ? deck.list(`${STEAM}/compatdata`).filter((e) => !installed.has(e.name)).map((e) => ({ ...item(e.path), app: e.name, kind: "prefix" as const })).sort(heavy)
+    : [];
+  const all = deck.weigh(path);
+  return {
+    path, root, computing: false, at: new Date().toISOString(), size: all.bytes, files: all.files, leftovers,
+    entries: deck.list(path).map((e) => item(e.path)).sort(heavy),
+    biggest: deck.tree(path).filter(([, n]) => !n.dir && n.size >= MB).map(([p]) => item(p)).sort(heavy).slice(0, 200),
+  };
+}
+
+const reportText = () =>
+  say(
+    `DeckDrop ${__VERSION__}\nDémo dans le navigateur · Steam Deck fictif\n\nServeurs : sftp\n\nDerniers transferts avec erreurs\naucun\n\nJournal\n`,
+    `DeckDrop ${__VERSION__}\nDemo in the browser · made-up Steam Deck\n\nServers: sftp\n\nLatest transfers with errors\nnone\n\nLog\n`,
+  );
+
+/** Même règle que le Deck pour l'exécution dans le contenu d'un dossier. */
+function chmod({ paths, on, off, deep }: { paths: string[]; on: number; off: number; deep: boolean }) {
+  for (const top of paths) {
+    checkFree("deck", top);
+    for (const [path, node] of deep ? deck.tree(top) : [[top, deck.get(top)] as const]) {
+      const old = modeOf(node);
+      const add = path !== top && !node.dir && !(old & 0o111) ? on & ~0o111 : on;
+      const drop = deep && node.dir ? off & ~0o111 : off;
+      node.mode = (old & ~drop) | add;
+    }
+  }
+  return { failed: 0 };
+}
+
+const launchOptions = new Map([[games()[0]!.id, "mangohud %command%"]]);
+const protons = [["proton_experimental", "Proton Experimental"], ["proton_10", "Proton 10.0"]].map(([id, name]) => ({ id, name }));
+
 /* Routes */
 
 const ok = { ok: true };
@@ -165,6 +235,7 @@ function rename(src: string, from: string, wanted: string) {
   if (to === from) return ok;
   if (disk.nodes.has(to)) throw new Refusal(409, "exists");
   disk.move(from, to);
+  follow(src, from, src, to);
   return ok;
 }
 
@@ -189,7 +260,7 @@ async function answer(method: string, path: string, query: URLSearchParams, body
   const json = <T>() => JSON.parse(String(body)) as T;
   const [head, id = "", action] = path.split("/");
   switch (`${method} ${head}`) {
-    case "GET session": return { authorized: true, auth: false, hostname: "steamdeck", version: __VERSION__, storage: "plugin" } satisfies Session;
+    case "GET session": return { authorized: true, auth: false, hostname: "steamdeck", version: __VERSION__, storage: "plugin", scripts: true } satisfies Session;
     case "GET places": return places();
     case "GET system": return system();
     case "GET files": return listing(src, where);
@@ -197,7 +268,24 @@ async function answer(method: string, path: string, query: URLSearchParams, body
     case "GET download": return partial(diskOf(src).get(where), headers.get("Range"));
     case "GET content": return readText(diskOf(src).get(where));
     case "PUT content": return writeText(src, where, body as BlobPart, headers.get("X-Content-Version"));
-    case "GET games": return games();
+    case "GET games": return action === "options" ? { options: launchOptions.get(id) ?? "" } : games();
+    case "PUT games":
+      launchOptions.set(id, json<{ options: string }>().options);
+      return ok;
+    case "POST mode": return chmod(json());
+    case "GET scripts": return id ? readScript(id, Number(query.get("after")), query.get("secret") === "1") : listScripts();
+    case "POST scripts": {
+      if (!id) return startScript(json<{ path: string }>().path);
+      const { text = "", secret = false } = json<{ text?: string; secret?: boolean }>();
+      action === "stop" ? stopScript(id) : tellScript(id, text, secret);
+      return ok;
+    }
+    case "GET steam": return { windows: /\.exe$/i.test(where), tools: /\.exe$/i.test(where) ? protons : [], known: launches(where)?.name ?? "" };
+    case "POST steam": {
+      const game = json<{ path: string; name: string }>();
+      addGame(game.name, game.path);
+      return { app: 1 };
+    }
     case "GET jobs": return jobs();
     case "DELETE jobs": return cancel(id), ok;
     case "POST jobs":
@@ -205,10 +293,19 @@ async function answer(method: string, path: string, query: URLSearchParams, body
       if (action === "retry") retry(id);
       else pause(id, action === "pause");
       return ok;
-    case "GET trash": return [...trash].map(([id, i]): TrashItem => ({ id, name: i.name, from: i.from, deleted: i.deleted, dir: i.nodes[0]![1].dir, size: i.nodes.reduce((n, [, x]) => n + x.size, 0) }));
-    case "POST trash":
-      for (const item of json<{ ids: string[] }>().ids) id === "restore" ? restore(item) : trash.delete(item);
+    case "GET search": return search(src, where, query.get("q") ?? "", query.get("hidden") === "1");
+    case "GET usage": return usage(where);
+    case "GET report": return { text: reportText() };
+    case "PUT trash":
+      trashDays = json<{ days: number }>().days;
+      return { days: trashDays };
+    case "GET trash": if (id === "auto") return { days: trashDays }; return [...trash].map(([id, i]): TrashItem => ({ id, name: i.name, from: i.from, deleted: i.deleted, dir: i.nodes[0]![1].dir, size: i.nodes.reduce((n, [, x]) => n + x.size, 0) }));
+    case "POST trash": {
+      const { ids, conflict } = json<{ ids: string[]; conflict?: string }>();
+      if (id === "restore") restore(ids, conflict);
+      else ids.forEach((item) => trash.delete(item));
       return ok;
+    }
     case "GET favorites": return favorites;
     case "POST favorites": return star(json());
     case "GET preferences": return preferences;

@@ -12,6 +12,8 @@ export class Deck {
   readonly root = mkdtempSync(join(tmpdir(), "deckdrop-"));
   readonly home = join(this.root, "deck");
   readonly events: { event: string; data: any }[] = [];
+  /** Joue le rôle du panneau du plugin. */
+  onEvent?: (e: { event: string; data: any }) => void;
   private child!: ChildProcess;
   private nextId = 1;
   private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
@@ -59,7 +61,10 @@ export class Deck {
       createInterface({ input: this.child.stdout! }).on("line", (line) => {
         const m = JSON.parse(line);
         if (m.event === "ready") resolve();
-        if (m.event) return void this.events.push(m);
+        if (m.event) {
+          this.events.push(m);
+          return this.onEvent?.(m);
+        }
         const p = this.pending.get(m.id);
         this.pending.delete(m.id);
         m.error ? p?.reject(new Error(m.error)) : p?.resolve(m.result);

@@ -95,6 +95,31 @@ await page.getByRole("button", { name: say("Jeux", "Games"), exact: true }).firs
 await page.waitForTimeout(1200);
 await save("games", await page.screenshot());
 
+// Options de lancement, puis un script qui tourne.
+const dialog = page.getByRole("dialog");
+await page.getByRole("button", { name: say("Actions : Les Brumes d'Orval", "Actions: Mists of Orval") }).first().click();
+await page.getByRole("menuitem", { name: say("Options de lancement…", "Launch options…") }).click();
+await dialog.getByRole("textbox").waitFor();
+await page.waitForTimeout(500);
+await save("options", await page.screenshot({ clip: { x: 360, y: 215, width: 720, height: 430 } }));
+await page.keyboard.press("Escape");
+await call("set_scripts", { scripts: true });
+await page.setViewportSize({ width: 900, height: 538 });
+await page.reload();
+await page.waitForTimeout(900);
+await page.getByRole("navigation").getByRole("button", { name: say("Téléchargements", "Downloads"), exact: true }).click();
+const file = say("nettoyer-cache.sh", "clean-cache.sh");
+await page.locator(`[data-path$="/${file}"]`).first().click({ button: "right" });
+await page.getByRole("menuitem", { name: say("Exécuter…", "Run…") }).click();
+await dialog.getByRole("button", { name: say("Exécuter", "Run"), exact: true }).click();
+await dialog.getByRole("textbox").fill("Marin");
+await page.keyboard.press("Enter");
+await page.waitForTimeout(3600);
+await save("script", await page.screenshot());
+await page.keyboard.press("Enter");
+await page.waitForTimeout(800);
+await call("set_scripts", { scripts: false });
+
 // Téléphone.
 const phone = { hasTouch: true, isMobile: true, deviceScaleFactor: 2, viewport: { width: 390, height: 800 } };
 const mobile = await open(phone);

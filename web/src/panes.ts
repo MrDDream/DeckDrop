@@ -1,12 +1,14 @@
 import { createStore, readStorage, writeStorage } from "./store";
 
 /** Emplacement affiché par un panneau. Un chemin vide désigne le dossier de départ. */
-export type Loc = { kind: "local"; path: string } | { kind: "files"; src: string; path: string } | { kind: "games" } | { kind: "favorites" } | { kind: "trash" };
+export type Loc = { kind: "local"; path: string } | { kind: "files"; src: string; path: string } | { kind: "games" } | { kind: "favorites" } | { kind: "trash" } | { kind: "usage"; path: string };
+/** Ordre de la liste des fichiers. */
+export type Sort = { by: "name" | "format" | "size" | "modified"; down: boolean };
 /**
  * Présentation choisie panneau par panneau. Sans choix, les fichiers sont en liste (`grid`)
  * et les jeux en jaquettes (`list`). `size` est une part de la largeur, 1 par défaut.
  */
-type Look = { grid?: boolean; list?: boolean; size?: number };
+type Look = { grid?: boolean; list?: boolean; size?: number; sort?: Sort };
 export type Pane = { id: number; loc: Loc } & Look;
 export type Layout = { panes: Pane[]; active: number };
 
@@ -26,7 +28,7 @@ function valid(v: unknown): v is Layout {
   const l = v as Layout | null;
   return (
     Array.isArray(l?.panes) && l.panes.length > 0 && l.panes.length <= MAX_PANES &&
-    l.panes.every((p) => typeof p?.id === "number" && ["local", "files", "games", "favorites", "trash"].includes(p.loc?.kind)) &&
+    l.panes.every((p) => typeof p?.id === "number" && ["local", "files", "games", "favorites", "trash", "usage"].includes(p.loc?.kind)) &&
     l.panes.some((p) => p.id === l.active)
   );
 }
@@ -49,7 +51,7 @@ function commit(next: Layout, trace: boolean) {
 addEventListener("popstate", (e) => {
   if (valid(e.state)) {
     // Retour change de dossier, pas de présentation.
-    const now = new Map(layout().panes.map(({ id, grid, list, size }) => [id, { grid, list, size }]));
+    const now = new Map(layout().panes.map(({ id, grid, list, size, sort }) => [id, { grid, list, size, sort }]));
     const next = { ...e.state, panes: e.state.panes.map((p) => ({ ...p, ...now.get(p.id) })) };
     store.set(next);
     writeStorage("panneaux", next);
@@ -86,7 +88,7 @@ export function shares(panes: Pane[]) {
 export function openFromMenu(loc: Loc) {
   const { panes, active } = layout();
   const shown = panes.find((p) => p.loc.kind === loc.kind && loc.kind !== "files");
-  if (shown) return activate(shown.id);
+  if (shown) return loc.kind === "usage" && loc.path ? navigate(shown.id, loc) : activate(shown.id);
   const current = panes.find((p) => p.id === active)!;
   const target = current.loc.kind === "local" ? panes.find((p) => p.loc.kind !== "local") : current;
   if (target) navigate(target.id, loc);
